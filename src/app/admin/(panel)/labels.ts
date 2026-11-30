@@ -8,4 +8,6 @@ export const REASONS: Record<string, string> = {
   influencer: "Influenceur",
   giveaway: "Distribution gratuite",
   adjustment: "Correction d'inventaire",
+  reservation: "Réservé (paiement en cours)",
+  release: "Libéré (paiement abandonné)",
 };

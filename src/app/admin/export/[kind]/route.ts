@@ -2,6 +2,7 @@ import { asc, desc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db, schema } from "@/lib/db";
 import { audit, getSession } from "@/lib/admin/session";
+import { stripeMode } from "@/lib/stripe";
 
 export const dynamic = "force-dynamic";
 
@@ -57,6 +58,41 @@ export async function GET(_req: Request, { params }: { params: Promise<{ kind: s
     body = csv(
       ["Date", "SKU", "Quantité", "Motif", "Lot", "Note", "Par"],
       rows.map(({ m, sku, email }) => [m.createdAt.toISOString(), sku, m.delta, m.reason, m.lot, m.note, email ?? "système"]),
+    );
+  } else if (kind === "commandes") {
+    // Données comptables et personnelles : propriétaire uniquement
+    if (!owner) return new NextResponse("Réservé au propriétaire", { status: 403 });
+    const rows = await db
+      .select()
+      .from(schema.orders)
+      .where(eq(schema.orders.livemode, stripeMode() === "live"))
+      .orderBy(desc(schema.orders.createdAt));
+    const items = await db.select().from(schema.orderItems);
+    body = csv(
+      ["Numéro", "Date paiement", "Statut", "Client", "E-mail", "NPA", "Ville", "Articles", "Sous-total CHF", "Livraison CHF", "Remise CHF", "Total CHF", "Remboursé CHF", "Net CHF", "Coût produits CHF", "Moyen de paiement (Stripe)", "Source"],
+      rows.map((o) => {
+        const its = items.filter((i) => i.orderId === o.id);
+        const cost = its.every((i) => i.unitCostCents !== null) ? its.reduce((n, i) => n + (i.unitCostCents ?? 0) * i.quantity, 0) / 100 : "";
+        return [
+          o.number,
+          o.paidAt?.toISOString() ?? "",
+          o.status,
+          o.customerName,
+          o.email,
+          o.shippingAddress?.postalCode ?? "",
+          o.shippingAddress?.city ?? "",
+          its.map((i) => `${i.quantity}x ${i.sku}`).join(" "),
+          (o.subtotalCents / 100).toFixed(2),
+          (o.shippingCents / 100).toFixed(2),
+          (o.discountCents / 100).toFixed(2),
+          (o.totalCents / 100).toFixed(2),
+          (o.refundedCents / 100).toFixed(2),
+          ((o.totalCents - o.refundedCents) / 100).toFixed(2),
+          typeof cost === "number" ? cost.toFixed(2) : cost,
+          o.stripePaymentIntentId ?? "",
+          o.attribution?.source ?? "",
+        ];
+      }),
     );
   } else {
     return new NextResponse("Export inconnu", { status: 404 });

@@ -24,6 +24,8 @@ type CartCtx = {
   add: (productId: string, finishId: string, qty?: number, from?: HTMLElement | null) => boolean;
   setQty: (productId: string, finishId: string, qty: number) => void;
   remove: (productId: string, finishId: string) => void;
+  /** Vide le panier (après une commande payée) */
+  clear: () => void;
   maxQty: (productId: string, finishId: string) => number;
   endFlight: (id: number) => void;
 };
@@ -128,6 +130,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setLines((prev) => prev.filter((l) => !(l.productId === productId && l.finishId === finishId)));
   }, []);
 
+  const clear = useCallback(() => setLines([]), []);
+
   const value = useMemo<CartCtx>(() => {
     const count = lines.reduce((n, l) => n + l.qty, 0);
     const subtotal = lines.reduce((n, l) => n + (getProduct(l.productId)?.priceCHF ?? 0) * l.qty, 0);
@@ -147,10 +151,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
       add,
       setQty,
       remove,
+      clear,
       maxQty,
       endFlight: (id) => setFlights((f) => f.filter((x) => x.id !== id)),
     };
-  }, [lines, isOpen, bump, flights, add, setQty, remove, maxQty, getProduct, shipping]);
+  }, [lines, isOpen, bump, flights, add, setQty, remove, clear, maxQty, getProduct, shipping]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -37,7 +37,13 @@ export type ShippingOption = { id: string; name: string; priceCHF: number; delay
 
 export type Shipping = { country: string; freeFromCHF: number; options: ShippingOption[] };
 
-export type Catalog = { collections: Collection[]; products: Product[]; shipping: Shipping };
+export type Catalog = {
+  collections: Collection[];
+  products: Product[];
+  shipping: Shipping;
+  /** État du paiement : absent (pas de clé), test (clés de test Stripe) ou live */
+  payments?: "absent" | "test" | "live";
+};
 
 export const futureCollections = ["Night Out", "Travel", "Everyday", "Campus", "Festival", "Éditions saisonnières"];
 

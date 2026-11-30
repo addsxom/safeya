@@ -1,0 +1,66 @@
+import { after, NextResponse, type NextRequest } from "next/server";
+import { z } from "zod";
+import { hit } from "@/lib/admin/rate-limit";
+import { clientInfo } from "@/lib/admin/session";
+import { flushOutbox } from "@/lib/email";
+import { AttributionSchema, CartSchema, CheckoutError, createCheckout, sweepStaleOrders } from "@/lib/orders";
+import { assertProductionConfig, clientKeyOf, safeErr } from "@/lib/request";
+import { StripeNotConfigured } from "@/lib/stripe";
+
+export const dynamic = "force-dynamic";
+
+const BodySchema = z.object({
+  lines: CartSchema,
+  attribution: AttributionSchema,
+  /** Jeton aléatoire du navigateur (limite des paiements simultanés quand l'IP est inconnue) */
+  clientToken: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/).optional(),
+});
+
+/** Adresse publique du site : SITE_URL obligatoire en production (jamais déduite de l'en-tête Host) */
+function siteOrigin(req: NextRequest) {
+  const configured = process.env.SITE_URL?.replace(/\/+$/, "");
+  if (configured) return configured;
+  return req.nextUrl.origin;
+}
+
+export async function POST(req: NextRequest) {
+  assertProductionConfig();
+  // Uniquement depuis le site lui-même
+  const origin = req.headers.get("origin");
+  if (!origin || origin !== siteOrigin(req)) {
+    return NextResponse.json({ error: "Requête refusée." }, { status: 403 });
+  }
+
+  const raw = await req.text();
+  if (raw.length > 10_000) return NextResponse.json({ error: "Panier trop volumineux." }, { status: 413 });
+  let json: unknown;
+  try {
+    json = JSON.parse(raw);
+  } catch {
+    return NextResponse.json({ error: "Requête invalide." }, { status: 400 });
+  }
+  const parsed = BodySchema.safeParse(json);
+  if (!parsed.success) return NextResponse.json({ error: "Panier invalide." }, { status: 400 });
+
+  const { ip } = await clientInfo();
+  const clientKey = clientKeyOf(ip, parsed.data.clientToken);
+  const byClient = hit(`checkout:${clientKey}`, 10, 10 * 60_000);
+  const global = hit("checkout:global", 300, 10 * 60_000);
+  if (!byClient.ok || !global.ok) return NextResponse.json({ error: "Trop de tentatives, réessayez dans quelques minutes." }, { status: 429 });
+
+  // Vérification des paiements abandonnés et envoi des e-mails : après la réponse, sans ralentir le client
+  after(async () => {
+    await sweepStaleOrders(5).catch(() => {});
+    await flushOutbox().catch(() => {});
+  });
+
+  try {
+    const { url } = await createCheckout({ lines: parsed.data.lines, attribution: parsed.data.attribution, origin: siteOrigin(req), clientKey });
+    return NextResponse.json({ url });
+  } catch (e) {
+    if (e instanceof CheckoutError) return NextResponse.json({ error: e.message }, { status: 409 });
+    if (e instanceof StripeNotConfigured) return NextResponse.json({ error: "Le paiement n'est pas encore activé." }, { status: 503 });
+    console.error("checkout:", safeErr(e));
+    return NextResponse.json({ error: "Le paiement est momentanément indisponible." }, { status: 502 });
+  }
+}

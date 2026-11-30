@@ -27,6 +27,28 @@ npm run admin:create -- prenom@exemple.ch   # crée un compte administrateur (mo
 Administration : http://localhost:3000/admin — la double authentification (application type
 Google Authenticator) est configurée à la première connexion.
 
+## Paiement (Stripe, mode test)
+
+Le site refuse les clés de production tant que `STRIPE_ALLOW_LIVE=oui` n'est pas défini.
+
+1. Créer un compte sur stripe.com et rester en **mode test**.
+2. Dans *Développeurs > Clés API*, copier la clé secrète de test (`sk_test_…`) dans `.env.local` :
+   `STRIPE_SECRET_KEY=…`
+3. Activer les moyens de paiement souhaités (cartes, TWINT, Apple Pay, Google Pay) dans
+   *Paramètres > Moyens de paiement*.
+4. Installer la [Stripe CLI](https://docs.stripe.com/stripe-cli), puis transmettre les webhooks au site local :
+   ```bash
+   stripe login
+   stripe listen --forward-to localhost:3000/api/stripe/webhook
+   ```
+   Copier le secret affiché (`whsec_…`) dans `.env.local` : `STRIPE_WEBHOOK_SECRET=…`
+5. Payer avec la carte de test `4242 4242 4242 4242` (date future, CVC quelconque).
+   Carte qui exige la validation 3-D Secure : `4000 0027 6000 3184`.
+
+Parcours d'une commande : panier → paiement Stripe → webhook signé → commande « Payée » →
+e-mails → admin (préparation, expédition avec suivi, remboursement complet ou partiel, retour).
+Le stock est réservé pendant le paiement et rendu automatiquement s'il n'aboutit pas.
+
 ## Scripts
 
 | Commande | Rôle |

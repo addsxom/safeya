@@ -22,6 +22,13 @@ const LABELS: Record<string, string> = {
   "finish.update": "Couleur modifiée",
   "settings.shipping": "Tarifs de livraison modifiés",
   "export.csv": "Export CSV",
+  "login.unknown": "Tentative sur un e-mail inconnu",
+  "mfa.lockout": "Compte verrouillé (trop de codes 2FA incorrects)",
+  "order.preparing": "Commande en préparation",
+  "order.shipped": "Commande expédiée",
+  "order.returned": "Commande retournée",
+  "order.cancel": "Commande annulée",
+  "order.refund": "Remboursement",
 };
 
 export default async function AuditPage() {

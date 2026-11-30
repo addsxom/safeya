@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { browserToken, captureAttribution, readAttribution } from "@/lib/attribution";
 import { formatCHF } from "@/lib/catalog";
 import { useCatalog } from "./CatalogProvider";
 import { useCart } from "@/lib/cart";
@@ -36,9 +37,34 @@ function Flights() {
 
 export function CartDrawer() {
   const cart = useCart();
-  const { getProduct, getFinish, shipping } = useCatalog();
+  const { getProduct, getFinish, shipping, payments } = useCatalog();
   const closeRef = useRef<HTMLButtonElement>(null);
   const { isOpen, close } = cart;
+  const [paying, setPaying] = useState(false);
+  const [payError, setPayError] = useState<string | null>(null);
+
+  useEffect(() => captureAttribution(), []);
+
+  async function checkout() {
+    setPaying(true);
+    setPayError(null);
+    try {
+      const res = await fetch("/api/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lines: cart.lines, attribution: readAttribution(), clientToken: browserToken() }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
+      if (!res.ok || !data.url) throw new Error(data.error ?? "Le paiement est momentanément indisponible.");
+      // Page de paiement Stripe uniquement (jamais une adresse arbitraire)
+      const target = new URL(data.url);
+      if (target.protocol !== "https:" || target.hostname !== "checkout.stripe.com") throw new Error("Adresse de paiement inattendue.");
+      window.location.assign(target.toString());
+    } catch (e) {
+      setPayError((e as Error).message);
+      setPaying(false);
+    }
+  }
 
   useEffect(() => {
     if (!isOpen) return;
@@ -185,11 +211,26 @@ export function CartDrawer() {
                         <dd>{formatCHF(cart.subtotal + cart.shippingCost)}</dd>
                       </div>
                     </dl>
-                    <button className="btn btn--gold" type="button" disabled style={{ width: "100%" }}>
-                      Paiement bientôt disponible
-                    </button>
+                    {payments === "absent" ? (
+                      <button className="btn btn--gold" type="button" disabled style={{ width: "100%" }}>
+                        Paiement bientôt disponible
+                      </button>
+                    ) : (
+                      <button className="btn btn--gold" type="button" style={{ width: "100%" }} onClick={checkout} disabled={paying}>
+                        {paying ? "Redirection vers le paiement…" : "Payer en toute sécurité"}
+                      </button>
+                    )}
+                    {payError && (
+                      <p className="stock stock--out" role="alert" style={{ justifyContent: "center" }}>
+                        {payError}
+                      </p>
+                    )}
                     <p className="drawer-note">
-                      Démo : les produits ne sont pas encore en vente. Prix, stocks et frais de livraison provisoires.
+                      {payments === "test"
+                        ? "Mode test : aucun paiement réel. Carte de test : 4242 4242 4242 4242, date future, CVC quelconque."
+                        : payments === "live"
+                          ? "Paiement sécurisé par Stripe : carte, TWINT, Apple Pay, Google Pay. Frais de livraison calculés à l'étape suivante."
+                          : "Démo : les produits ne sont pas encore en vente. Prix, stocks et frais de livraison provisoires."}
                     </p>
                   </footer>
                 </>

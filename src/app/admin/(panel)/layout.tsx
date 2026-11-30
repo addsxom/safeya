@@ -7,10 +7,13 @@ export const dynamic = "force-dynamic";
 
 const nav = [
   { href: "/admin", label: "Tableau de bord" },
+  { href: "/admin/commandes", label: "Commandes" },
+  { href: "/admin/clients", label: "Clients", owner: true },
   { href: "/admin/produits", label: "Produits" },
   { href: "/admin/stock", label: "Stock" },
   { href: "/admin/couleurs", label: "Couleurs", owner: true },
   { href: "/admin/livraison", label: "Livraison", owner: true },
+  { href: "/admin/emails", label: "E-mails", owner: true },
   { href: "/admin/journal", label: "Journal", owner: true },
 ];
 

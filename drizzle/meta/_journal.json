@@ -15,6 +15,20 @@
       "when": 1796047387044,
       "tag": "0001_orange_greymalkin",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796047738589,
+      "tag": "0002_fuzzy_silk_fever",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796048556283,
+      "tag": "0003_fixed_crusher_hogan",
+      "breakpoints": true
     }
   ]
 }

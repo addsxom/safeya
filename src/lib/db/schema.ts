@@ -118,6 +118,10 @@ export const stockReason = pgEnum("stock_reason", [
   "influencer",
   "giveaway",
   "adjustment",
+  /** Stock bloqué pendant le paiement d'une commande */
+  "reservation",
+  /** Stock rendu à la vente (paiement abandonné, commande annulée) */
+  "release",
 ]);
 
 export const stockMovements = pgTable(
@@ -149,6 +153,163 @@ export type ShippingSettings = {
   freeFromCents: number;
   options: { id: string; name: string; priceCents: number; delay: string }[];
 };
+
+/* =========================================================
+   Commandes
+   ========================================================= */
+
+export const orderStatus = pgEnum("order_status", [
+  "pending_payment",
+  "paid",
+  "preparing",
+  "shipped",
+  "cancelled",
+  "refunded",
+  "returned",
+]);
+
+export type Address = {
+  name: string;
+  line1: string;
+  line2?: string | null;
+  postalCode: string;
+  city: string;
+  state?: string | null;
+  country: string;
+};
+
+/** Provenance de la vente (liens de campagne, QR codes…) */
+export type Attribution = { source?: string; medium?: string; campaign?: string; referrer?: string };
+
+export const orders = pgTable(
+  "orders",
+  {
+    id: serial("id").primaryKey(),
+    /** Numéro lisible, ex. SFY-2026-000042 */
+    number: text("number").notNull().unique(),
+    status: orderStatus("status").notNull().default("pending_payment"),
+    email: text("email"),
+    customerName: text("customer_name"),
+    phone: text("phone"),
+    shippingAddress: jsonb("shipping_address").$type<Address>(),
+    shippingMethod: text("shipping_method"),
+    shippingCents: integer("shipping_cents").notNull().default(0),
+    subtotalCents: integer("subtotal_cents").notNull(),
+    discountCents: integer("discount_cents").notNull().default(0),
+    totalCents: integer("total_cents").notNull().default(0),
+    refundedCents: integer("refunded_cents").notNull().default(0),
+    currency: text("currency").notNull().default("chf"),
+    stripeSessionId: text("stripe_session_id").unique(),
+    stripePaymentIntentId: text("stripe_payment_intent_id"),
+    /** Le stock reste réservé jusqu'à cette date si le paiement n'aboutit pas */
+    reservedUntil: timestamp("reserved_until", { withTimezone: true }),
+    stockReleased: boolean("stock_released").notNull().default(false),
+    carrier: text("carrier"),
+    trackingNumber: text("tracking_number"),
+    attribution: jsonb("attribution").$type<Attribution>(),
+    /** false = commande passée avec les clés de TEST Stripe (exclue des statistiques réelles) */
+    livemode: boolean("livemode").notNull().default(false),
+    /** Clé d'idempotence unique envoyée à Stripe à la création du paiement */
+    checkoutKey: text("checkout_key"),
+    /** Jeton secret de l'adresse « paiement annulé » (libère le stock immédiatement) */
+    cancelToken: text("cancel_token").unique(),
+    /** Client à l'origine du paiement (IP ou jeton navigateur, empreinte) : limite les réservations */
+    clientKey: text("client_key"),
+    sweepAttempts: integer("sweep_attempts").notNull().default(0),
+    nextSweepAt: timestamp("next_sweep_at", { withTimezone: true }),
+    note: text("note"),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    shippedAt: timestamp("shipped_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("orders_status").on(t.status),
+    index("orders_created").on(t.createdAt),
+    index("orders_payment_intent").on(t.stripePaymentIntentId),
+    index("orders_client_pending").on(t.clientKey, t.status),
+    check("orders_refund_le_total", sql`${t.refundedCents} <= ${t.totalCents}`),
+  ],
+);
+
+/** Lignes de commande : copie figée du produit au moment de l'achat */
+export const orderItems = pgTable(
+  "order_items",
+  {
+    id: serial("id").primaryKey(),
+    orderId: integer("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    variantId: integer("variant_id").references(() => variants.id, { onDelete: "set null" }),
+    productId: text("product_id").notNull(),
+    productName: text("product_name").notNull(),
+    finishName: text("finish_name").notNull(),
+    sku: text("sku").notNull(),
+    unitPriceCents: integer("unit_price_cents").notNull(),
+    /** Coût de revient au moment de la vente (marges) */
+    unitCostCents: integer("unit_cost_cents"),
+    quantity: integer("quantity").notNull(),
+  },
+  (t) => [index("order_items_order").on(t.orderId), check("order_items_qty_positive", sql`${t.quantity} > 0`)],
+);
+
+/** Historique de chaque commande (changements de statut, expédition, remboursements) */
+export const orderEvents = pgTable(
+  "order_events",
+  {
+    id: serial("id").primaryKey(),
+    orderId: integer("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    type: text("type").notNull(),
+    message: text("message").notNull(),
+    adminId: integer("admin_id").references(() => adminUsers.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("order_events_order").on(t.orderId)],
+);
+
+/** Remboursements Stripe (un par identifiant Stripe : effets appliqués une seule fois) */
+export const refunds = pgTable(
+  "refunds",
+  {
+    id: text("id").primaryKey(),
+    orderId: integer("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    amountCents: integer("amount_cents").notNull(),
+    adminId: integer("admin_id").references(() => adminUsers.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("refunds_order").on(t.orderId)],
+);
+
+/** Événements Stripe déjà traités : un webhook reçu deux fois n'est appliqué qu'une fois */
+export const stripeEvents = pgTable("stripe_events", {
+  id: text("id").primaryKey(),
+  type: text("type").notNull(),
+  receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const emailStatus = pgEnum("email_status", ["pending", "sent", "failed", "logged"]);
+
+/** File des e-mails : en local ils sont seulement enregistrés (« logged »), jamais envoyés */
+export const emailOutbox = pgTable("email_outbox", {
+  id: serial("id").primaryKey(),
+  to: text("to").notNull(),
+  subject: text("subject").notNull(),
+  text: text("text").notNull(),
+  html: text("html").notNull(),
+  kind: text("kind").notNull(),
+  orderId: integer("order_id").references(() => orders.id, { onDelete: "set null" }),
+  status: emailStatus("status").notNull().default("pending"),
+  error: text("error"),
+  /** Tentatives d'envoi (nouvel essai avec délai croissant après un échec) */
+  attempts: integer("attempts").notNull().default(0),
+  nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
+});
 
 /* =========================================================
    Administration

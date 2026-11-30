@@ -3,12 +3,13 @@ import { asc, desc, eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin/session";
 import { formatCHF } from "@/lib/catalog";
-import type { FlashParams } from "./Flash";
 import { REASONS } from "./labels";
+import { SalesStats } from "./SalesStats";
 
-export default async function Dashboard({ searchParams }: { searchParams: FlashParams }) {
+export default async function Dashboard({ searchParams }: { searchParams: Promise<{ refus?: string; jours?: string }> }) {
   const { admin } = await requireAdmin();
-  const { refus } = await searchParams;
+  const { refus, jours } = await searchParams;
+  const days = [7, 30, 90, 365].includes(Number(jours)) ? Number(jours) : 30;
 
   const rows = await db
     .select({
@@ -103,13 +104,7 @@ export default async function Dashboard({ searchParams }: { searchParams: FlashP
         </Link>
       </section>
 
-      <section className="card">
-        <h2>Ventes</h2>
-        <p className="muted">
-          Chiffre d&apos;affaires, commandes, panier moyen, taux de conversion et produits les plus vendus apparaîtront ici
-          dès que le paiement sera en place (étape suivante).
-        </p>
-      </section>
+      <SalesStats owner={admin.role === "owner"} days={days} />
 
       <section className="card">
         <h2>Derniers mouvements de stock</h2>
