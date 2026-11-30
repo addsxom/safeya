@@ -1,0 +1,199 @@
+"use client";
+
+import Link from "next/link";
+import { AnimatePresence, motion } from "motion/react";
+import { useEffect, useRef } from "react";
+import { formatCHF, getFinish, getProduct, shipping } from "@/data/catalog";
+import { useCart } from "@/lib/cart";
+import { ProductVisual } from "./ProductVisual";
+import { Close } from "./icons";
+
+/** Pastille qui « vole » du bouton jusqu'à l'icône panier. */
+function Flights() {
+  const { flights, endFlight } = useCart();
+  return (
+    <div aria-hidden style={{ position: "fixed", inset: 0, pointerEvents: "none", zIndex: 90 }}>
+      {flights.map((f) => {
+        const target = document.getElementById("cart-button")?.getBoundingClientRect();
+        const tx = target ? target.left + target.width / 2 : window.innerWidth - 40;
+        const ty = target ? target.top + target.height / 2 : 40;
+        return (
+          <motion.span
+            key={f.id}
+            className="fly-dot"
+            style={{ background: f.color, left: 0, top: 0 }}
+            initial={{ x: f.x - 14, y: f.y - 14, scale: 1, opacity: 1 }}
+            animate={{ x: [f.x - 14, (f.x + tx) / 2 - 14, tx - 14], y: [f.y - 14, Math.min(f.y, ty) - 120, ty - 14], scale: [1, 1.2, 0.35], opacity: [1, 1, 0.6] }}
+            transition={{ duration: 0.75, ease: [0.4, 0, 0.2, 1] }}
+            onAnimationComplete={() => endFlight(f.id)}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+export function CartDrawer() {
+  const cart = useCart();
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const { isOpen, close } = cart;
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    closeRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [isOpen, close]);
+
+  const freePct = Math.min(100, (cart.subtotal / shipping.freeFromCHF) * 100);
+
+  return (
+    <>
+      <Flights />
+      <AnimatePresence>
+        {isOpen && (
+            <motion.div
+              key="overlay"
+              className="drawer-overlay"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={close}
+              aria-hidden
+            />
+        )}
+        {isOpen && (
+            <motion.aside
+              key="drawer"
+              className="drawer"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="cart-title"
+              initial={{ x: "105%" }}
+              animate={{ x: 0 }}
+              exit={{ x: "105%" }}
+              transition={{ type: "spring", stiffness: 260, damping: 32 }}
+            >
+              <header className="drawer-head">
+                <h2 id="cart-title">
+                  Panier <span className="muted">({cart.count})</span>
+                </h2>
+                <button ref={closeRef} className="icon-btn" type="button" aria-label="Fermer le panier" onClick={close}>
+                  <Close />
+                </button>
+              </header>
+
+              {cart.count === 0 ? (
+                <div className="drawer-empty">
+                  <p className="display" style={{ fontSize: 30 }}>
+                    Votre panier est vide.
+                  </p>
+                  <Link href="/#gammes" className="btn btn--gold" onClick={close}>
+                    Découvrir la collection
+                  </Link>
+                </div>
+              ) : (
+                <>
+                  <div className="free-ship">
+                    {cart.remainingForFree > 0 ? (
+                      <span>
+                        Plus que <strong>{formatCHF(cart.remainingForFree)}</strong> pour la livraison offerte
+                      </span>
+                    ) : (
+                      <span>Livraison offerte en {shipping.country}</span>
+                    )}
+                    <div className="progress">
+                      <span style={{ width: `${freePct}%`, transition: "width .6s var(--ease)" }} />
+                    </div>
+                  </div>
+
+                  <ul className="drawer-lines">
+                    <AnimatePresence initial={false}>
+                      {cart.lines.map((l) => {
+                        const p = getProduct(l.productId)!;
+                        const f = getFinish(l.finishId)!;
+                        const max = cart.maxQty(l.productId, l.finishId);
+                        return (
+                          <motion.li
+                            key={`${l.productId}-${l.finishId}`}
+                            className="drawer-line"
+                            layout
+                            initial={{ opacity: 0, x: 30 }}
+                            animate={{ opacity: 1, x: 0 }}
+                            exit={{ opacity: 0, x: 30, height: 0, paddingTop: 0, paddingBottom: 0 }}
+                          >
+                            <Link href={`/produits/${p.slug}`} className="drawer-thumb" onClick={close}>
+                              {p.line === "Coffret" ? (
+                                <span className="mini-box" style={{ transform: "scale(0.8)" }} />
+                              ) : (
+                                <ProductVisual productId={p.id} finishId={f.id} width={34} label="" />
+                              )}
+                            </Link>
+                            <div className="drawer-info">
+                              <Link href={`/produits/${p.slug}`} onClick={close}>
+                                <strong>{p.name}</strong>
+                              </Link>
+                              <span className="muted">{f.name}</span>
+                              <div className="qty" role="group" aria-label={`Quantité ${p.name}`}>
+                                <button type="button" aria-label="Retirer un" onClick={() => cart.setQty(l.productId, l.finishId, l.qty - 1)}>
+                                  −
+                                </button>
+                                <span aria-live="polite">{l.qty}</span>
+                                <button
+                                  type="button"
+                                  aria-label="Ajouter un"
+                                  disabled={l.qty >= max}
+                                  onClick={() => cart.setQty(l.productId, l.finishId, l.qty + 1)}
+                                >
+                                  +
+                                </button>
+                              </div>
+                            </div>
+                            <div className="drawer-price">
+                              <span>{formatCHF(p.priceCHF * l.qty)}</span>
+                              <button type="button" className="link-btn" onClick={() => cart.remove(l.productId, l.finishId)}>
+                                Retirer
+                              </button>
+                            </div>
+                          </motion.li>
+                        );
+                      })}
+                    </AnimatePresence>
+                  </ul>
+
+                  <footer className="drawer-foot">
+                    <dl className="totals">
+                      <div>
+                        <dt>Sous-total</dt>
+                        <dd>{formatCHF(cart.subtotal)}</dd>
+                      </div>
+                      <div>
+                        <dt>Livraison standard</dt>
+                        <dd>{cart.shippingCost === 0 ? "Offerte" : formatCHF(cart.shippingCost)}</dd>
+                      </div>
+                      <div className="total">
+                        <dt>Total</dt>
+                        <dd>{formatCHF(cart.subtotal + cart.shippingCost)}</dd>
+                      </div>
+                    </dl>
+                    <button className="btn btn--gold" type="button" disabled style={{ width: "100%" }}>
+                      Paiement bientôt disponible
+                    </button>
+                    <p className="drawer-note">
+                      Démo : les produits ne sont pas encore en vente. Prix, stocks et frais de livraison provisoires.
+                    </p>
+                  </footer>
+                </>
+              )}
+            </motion.aside>
+        )}
+      </AnimatePresence>
+    </>
+  );
+}

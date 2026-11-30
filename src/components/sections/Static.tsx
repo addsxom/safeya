@@ -1,5 +1,7 @@
+import Link from "next/link";
 import { formatCHF, products } from "@/data/catalog";
-import { Device } from "../Device";
+import { Levitate } from "../Levitate";
+import { ProductVisual } from "../ProductVisual";
 import { Reveal } from "../Reveal";
 import {
   Arrow,
@@ -132,24 +134,21 @@ export function Ranges() {
                   ))}
                 </ul>
                 <div className="range-visual">
-                  <Device
-                    body={p.dark ? "#1B1A1D" : "#F3EADF"}
-                    accent="#D4B17B"
-                    width={110}
-                    floating
-                  />
+                  <Levitate max={14}>
+                    <ProductVisual productId={p.id} finishId={p.dark ? "noir-mat" : "ivoire"} width={110} />
+                  </Levitate>
                 </div>
                 <div className="range-foot">
                   <span className="price">
                     {formatCHF(p.priceCHF)}
                     <small>Prix provisoire</small>
                   </span>
-                  <a href="#collections" className={`btn ${p.dark ? "btn--gold" : "btn--dark"}`}>
+                  <Link href={`/produits/${p.slug}`} className={`btn ${p.dark ? "btn--gold" : "btn--dark"}`}>
                     Choisir
                     <span className="btn-arrow">
                       <Arrow />
                     </span>
-                  </a>
+                  </Link>
                 </div>
               </article>
             </Reveal>
@@ -169,12 +168,12 @@ export function Ranges() {
                   {formatCHF(love.priceCHF)}
                   <small>Prix provisoire</small>
                 </span>
-                <a href="#coffrets" className="btn btn--gold">
+                <Link href={`/produits/${love.slug}`} className="btn btn--gold">
                   Voir
                   <span className="btn-arrow">
                     <Arrow />
                   </span>
-                </a>
+                </Link>
               </div>
             </article>
           </Reveal>
@@ -411,7 +410,7 @@ export function Footer() {
       <div className="container">
         <div className="footer-grid">
           <div>
-            <a href="#top" className="logo">
+            <a href="/#top" className="logo">
               <Heart size={22} />
               SAFEYA
             </a>
@@ -420,27 +419,27 @@ export function Footer() {
           <div>
             <h4>Boutique</h4>
             <ul>
-              <li><a href="#gammes">SAFEYA Essential</a></li>
-              <li><a href="#gammes">SAFEYA Connect</a></li>
-              <li><a href="#collections">Collections</a></li>
-              <li><a href="#coffrets">Coffrets</a></li>
+              <li><a href="/produits/safeya-essential">SAFEYA Essential</a></li>
+              <li><a href="/produits/safeya-connect">SAFEYA Connect</a></li>
+              <li><a href="/#collections">Collections</a></li>
+              <li><a href="/#coffrets">Coffrets</a></li>
             </ul>
           </div>
           <div>
             <h4>SAFEYA</h4>
             <ul>
-              <li><a href="#mission">Notre mission</a></li>
-              <li><a href="#together">SAFEYA Together</a></li>
-              <li><a href="#qualite">Tests de qualité</a></li>
+              <li><a href="/#mission">Notre mission</a></li>
+              <li><a href="/#together">SAFEYA Together</a></li>
+              <li><a href="/#qualite">Tests de qualité</a></li>
             </ul>
           </div>
           <div>
             <h4>Aide</h4>
             <ul>
-              <li><a href="#faq">Questions fréquentes</a></li>
-              <li><a href="#faq">Livraison & retours</a></li>
-              <li><a href="#faq">Garantie</a></li>
-              <li><a href="#newsletter">Contact</a></li>
+              <li><a href="/#faq">Questions fréquentes</a></li>
+              <li><a href="/#faq">Livraison & retours</a></li>
+              <li><a href="/#faq">Garantie</a></li>
+              <li><a href="/#newsletter">Contact</a></li>
             </ul>
           </div>
           <div>

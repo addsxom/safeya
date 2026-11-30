@@ -1,9 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { useState, type FormEvent } from "react";
 import { collections, formatCHF, futureCollections, products } from "@/data/catalog";
 import { Device } from "../Device";
+import { Levitate } from "../Levitate";
+import { ProductVisual } from "../ProductVisual";
 import { Reveal } from "../Reveal";
 import { Arrow, Plus } from "../icons";
 
@@ -60,7 +63,9 @@ export function Collections() {
                 transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
                 style={{ perspective: 800 }}
               >
-                <Device body={finish.body} accent={finish.accent} width={170} floating />
+                <Levitate max={16}>
+                  <ProductVisual productId="essential" finishId={finish.id} width={170} />
+                </Levitate>
               </motion.div>
             </AnimatePresence>
           </div>
@@ -154,9 +159,12 @@ export function Gifts() {
                     {formatCHF(love.priceCHF)}
                     <small>Prix provisoire</small>
                   </span>
-                  <span className="btn btn--bordeaux" aria-disabled="true">
-                    Bientôt disponible
-                  </span>
+                  <Link href={`/produits/${love.slug}`} className="btn btn--bordeaux">
+                    Découvrir le coffret
+                    <span className="btn-arrow">
+                      <Arrow />
+                    </span>
+                  </Link>
                 </div>
               </div>
               <GiftBox big />

@@ -1,6 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { Cormorant_Garamond, Manrope } from "next/font/google";
+import { Nav } from "@/components/Nav";
 import { Providers } from "@/components/Providers";
+import { FORCE_ANIMATIONS } from "@/lib/motion";
+import { Footer } from "@/components/sections/Static";
 import "./globals.css";
 
 const cormorant = Cormorant_Garamond({
@@ -30,9 +33,24 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="fr-CH" className={`${cormorant.variable} ${manrope.variable}`}>
+    <html
+      lang="fr-CH"
+      className={`${cormorant.variable} ${manrope.variable}${FORCE_ANIMATIONS ? "" : " respect-reduced-motion"}`}
+    >
+      <head>
+        {/* Le site est déjà sombre : demande aux extensions de mode sombre (Dark Reader) de ne pas le modifier.
+            Placé ici et non dans `metadata`, qui est injecté après le premier rendu. */}
+        <meta name="darkreader-lock" />
+      </head>
       <body>
-        <Providers>{children}</Providers>
+        <Providers>
+          <div className="proto-bar" role="note">
+            Site en construction — produits en développement, visuels et prix provisoires. Aucune vente pour le moment.
+          </div>
+          <Nav />
+          {children}
+          <Footer />
+        </Providers>
       </body>
     </html>
   );

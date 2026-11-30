@@ -2,8 +2,18 @@
 
 import { MotionConfig } from "motion/react";
 import type { ReactNode } from "react";
+import { CartProvider } from "@/lib/cart";
+import { FORCE_ANIMATIONS } from "@/lib/motion";
+import { CartDrawer } from "./CartDrawer";
 
-/** Respecte la préférence système « réduire les animations » pour toutes les animations Motion. */
+/** Préférence « réduire les animations » respectée partout + panier global. */
 export function Providers({ children }: { children: ReactNode }) {
-  return <MotionConfig reducedMotion="user">{children}</MotionConfig>;
+  return (
+    <MotionConfig reducedMotion={FORCE_ANIMATIONS ? "never" : "user"}>
+      <CartProvider>
+        {children}
+        <CartDrawer />
+      </CartProvider>
+    </MotionConfig>
+  );
 }

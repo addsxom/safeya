@@ -1,36 +1,15 @@
 "use client";
 
-import dynamic from "next/dynamic";
-import { useEffect, useState } from "react";
-import { motion } from "motion/react";
+import { useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import { allFinishes } from "@/data/catalog";
-import { Device } from "./Device";
+import { Levitate } from "./Levitate";
+import { ProductVisual } from "./ProductVisual";
 import { Arrow, Pin, Phone, Sparkle, Wave } from "./icons";
-
-const HeroScene = dynamic(() => import("./HeroScene"), { ssr: false });
 
 const heroFinishes = ["ivoire", "rose-nude", "noir-mat", "bordeaux", "titane"]
   .map((id) => allFinishes.find((f) => f.id === id)!)
   .filter(Boolean);
-
-/** La 3D n'est chargée que si l'appareil semble assez puissant et que l'utilisateur n'a pas demandé moins d'animations. */
-function useCan3D() {
-  const [ok, setOk] = useState(false);
-  useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const nav = navigator as Navigator & { connection?: { saveData?: boolean }; deviceMemory?: number };
-    const weak = (nav.hardwareConcurrency ?? 8) <= 2 || (nav.deviceMemory ?? 8) <= 2 || nav.connection?.saveData;
-    let webgl = false;
-    try {
-      const c = document.createElement("canvas");
-      webgl = !!(c.getContext("webgl2") || c.getContext("webgl"));
-    } catch {
-      webgl = false;
-    }
-    setOk(webgl && !weak);
-  }, []);
-  return ok;
-}
 
 const chips = [
   { icon: <Wave size={16} />, text: "Alarme sonore", sub: "puissance en validation" },
@@ -40,7 +19,6 @@ const chips = [
 ];
 
 export function Hero() {
-  const can3D = useCan3D();
   const [finish, setFinish] = useState(heroFinishes[0]);
 
   const appear = (d: number) => ({
@@ -92,16 +70,24 @@ export function Hero() {
           </div>
 
           <div className="hero-stage">
-            {can3D ? (
-              <HeroScene body={finish.body} accent={finish.accent} />
-            ) : (
-              <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center" }}>
-                <div className="bubble" style={{ width: "min(78%, 420px)", aspectRatio: "1" }} />
-                <div style={{ position: "absolute" }}>
-                  <Device body={finish.body} accent={finish.accent} width={150} floating />
-                </div>
+            <div className="hero-visual">
+              <div className="bubble bubble--hero hero-bubble" />
+              <div className="hero-product">
+                <Levitate global max={14}>
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.div
+                      key={finish.id}
+                      initial={{ opacity: 0, scale: 0.9, rotateY: -25 }}
+                      animate={{ opacity: 1, scale: 1, rotateY: 0 }}
+                      exit={{ opacity: 0, scale: 0.9, rotateY: 25 }}
+                      transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+                    >
+                      <ProductVisual productId="essential" finishId={finish.id} width={165} />
+                    </motion.div>
+                  </AnimatePresence>
+                </Levitate>
               </div>
-            )}
+            </div>
 
             <div className="hero-chips">
               {chips.map((c, i) => (
