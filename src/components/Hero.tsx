@@ -2,14 +2,12 @@
 
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { allFinishes } from "@/data/catalog";
+import { useCatalog } from "./CatalogProvider";
 import { Levitate } from "./Levitate";
 import { ProductVisual } from "./ProductVisual";
 import { Arrow, Pin, Phone, Sparkle, Wave } from "./icons";
 
-const heroFinishes = ["ivoire", "rose-nude", "noir-mat", "bordeaux", "titane"]
-  .map((id) => allFinishes.find((f) => f.id === id)!)
-  .filter(Boolean);
+const PREFERRED = ["ivoire", "rose-nude", "noir-mat", "bordeaux", "titane"];
 
 const chips = [
   { icon: <Wave size={16} />, text: "Alarme sonore", sub: "puissance en validation" },
@@ -19,7 +17,13 @@ const chips = [
 ];
 
 export function Hero() {
-  const [finish, setFinish] = useState(heroFinishes[0]);
+  const { getProduct, products, getFinish } = useCatalog();
+  // Produit mis en avant : Essential s'il est en vente, sinon le premier produit actif
+  const hero = getProduct("essential") ?? products[0];
+  const ids = hero ? [...PREFERRED.filter((id) => hero.finishIds.includes(id)), ...hero.finishIds.filter((id) => !PREFERRED.includes(id))] : [];
+  const heroFinishes = ids.slice(0, 5).map((id) => getFinish(id)!).filter(Boolean);
+  const [finishId, setFinishId] = useState(heroFinishes[0]?.id);
+  const finish = heroFinishes.find((f) => f.id === finishId) ?? heroFinishes[0];
 
   const appear = (d: number) => ({
     initial: { opacity: 0, y: 30 },
@@ -76,13 +80,13 @@ export function Hero() {
                 <Levitate global max={14}>
                   <AnimatePresence mode="wait" initial={false}>
                     <motion.div
-                      key={finish.id}
+                      key={finish?.id ?? "none"}
                       initial={{ opacity: 0, scale: 0.9, rotateY: -25 }}
                       animate={{ opacity: 1, scale: 1, rotateY: 0 }}
                       exit={{ opacity: 0, scale: 0.9, rotateY: 25 }}
                       transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
                     >
-                      <ProductVisual productId="essential" finishId={finish.id} width={165} />
+                      {hero && finish && <ProductVisual productId={hero.id} finishId={finish.id} width={165} />}
                     </motion.div>
                   </AnimatePresence>
                 </Levitate>
@@ -116,9 +120,9 @@ export function Hero() {
                   className="swatch"
                   style={{ background: f.body }}
                   aria-label={f.name}
-                  aria-pressed={finish.id === f.id}
+                  aria-pressed={finish?.id === f.id}
                   title={f.name}
-                  onClick={() => setFinish(f)}
+                  onClick={() => setFinishId(f.id)}
                 />
               ))}
             </div>

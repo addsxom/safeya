@@ -1,0 +1,53 @@
+# SAFEYA
+
+Boutique e-commerce premium d'accessoires de sécurité personnelle — *Ta liberté n'a pas d'heure.*
+
+Next.js 16 · TypeScript · PostgreSQL (Drizzle ORM) · Motion
+
+> Produits en développement : visuels, prix et caractéristiques provisoires. Aucune vente pour le moment.
+
+## Démarrer en local
+
+Prérequis : Node.js 22+. Aucune base à installer : en local, PostgreSQL tourne via PGlite.
+
+```bash
+npm install
+npm run setup        # crée .env.local (adresse de la base + clé de chiffrement aléatoire)
+npm run dev          # lance la base (port 5433) et le site (http://localhost:3000)
+```
+
+Dans un second terminal, la première fois :
+
+```bash
+npm run db:migrate   # crée les tables
+npm run db:seed      # charge le catalogue initial (src/data/seed.ts)
+npm run admin:create -- prenom@exemple.ch   # crée un compte administrateur (mot de passe demandé)
+```
+
+Administration : http://localhost:3000/admin — la double authentification (application type
+Google Authenticator) est configurée à la première connexion.
+
+## Scripts
+
+| Commande | Rôle |
+| --- | --- |
+| `npm run dev` | Base locale + site en développement |
+| `npm run build` | Build de production (la base doit tourner) |
+| `npm run db:generate` | Génère une migration SQL après modification de `src/lib/db/schema.ts` |
+| `npm run db:migrate` | Applique les migrations |
+| `npm run db:seed` | Remplit une base vide (sans effet sur les données existantes) |
+| `npm run admin:create -- email [--role=owner\|staff]` | Crée ou réinitialise un administrateur |
+
+## Organisation
+
+- `src/app/(shop)` — boutique (accueil, fiches produits)
+- `src/app/admin` — administration (connexion, 2FA, produits, stock, couleurs, livraison, journal, exports CSV)
+- `src/lib/db` — schéma et connexion PostgreSQL
+- `src/lib/security.ts` — mots de passe (scrypt), chiffrement (AES-256-GCM), codes 2FA (TOTP)
+- `src/data/seed.ts` — catalogue initial
+- `public/produits/` — images détourées des produits (chemins renseignés dans l'admin)
+
+## Production
+
+Variables à définir (voir `.env.example`) : `DATABASE_URL` (PostgreSQL avec connexion chiffrée),
+`ADMIN_SECRET_KEY`, `DB_POOL_MAX`, `TRUSTED_PROXY_HOPS`. Ne jamais commiter `.env.local`.

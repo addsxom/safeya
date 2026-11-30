@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { formatCHF, products } from "@/data/catalog";
+import { formatCHF, type Product } from "@/lib/catalog";
+import { getCatalogApi } from "@/lib/catalog-server";
 import { Levitate } from "../Levitate";
 import { ProductVisual } from "../ProductVisual";
 import { Reveal } from "../Reveal";
@@ -19,6 +20,11 @@ import {
   Wave,
 } from "../icons";
 import { GiftBox } from "./Interactive";
+
+/** Couleur préférée si le produit la propose, sinon sa première couleur */
+function pickFinish(p: Product, preferred: string) {
+  return p.finishIds.includes(preferred) ? preferred : p.finishIds[0];
+}
 
 /* ---------- 3. Mission ---------- */
 const values = [
@@ -107,8 +113,12 @@ export function Features() {
 }
 
 /* ---------- 5. Gammes Essential & Connect ---------- */
-export function Ranges() {
-  const [essential, connect, love] = products;
+export async function Ranges() {
+  const { getProduct } = await getCatalogApi();
+  const essential = getProduct("essential");
+  const connect = getProduct("connect");
+  const love = getProduct("love");
+  const lines = [essential, connect].filter((p): p is Product => !!p);
   return (
     <section className="section section--ivory" id="gammes" aria-labelledby="ranges-title">
       <div className="container">
@@ -120,7 +130,7 @@ export function Ranges() {
           <p className="lead">Deux façons d&apos;être accompagnée — ou accompagné. Prix et visuels provisoires.</p>
         </Reveal>
         <div className="ranges">
-          {[essential, connect].map((p, i) => (
+          {lines.map((p, i) => (
             <Reveal key={p.id} delay={i * 0.1}>
               <article className={`range-card glass${p.dark ? " range-card--dark" : ""}`} style={{ height: "100%" }}>
                 {p.badge ? <span className="range-badge">{p.badge}</span> : <span className="range-badge">Essentiel</span>}
@@ -135,13 +145,13 @@ export function Ranges() {
                 </ul>
                 <div className="range-visual">
                   <Levitate max={14}>
-                    <ProductVisual productId={p.id} finishId={p.dark ? "noir-mat" : "ivoire"} width={110} />
+                    <ProductVisual productId={p.id} finishId={pickFinish(p, p.dark ? "noir-mat" : "ivoire")} width={110} />
                   </Levitate>
                 </div>
                 <div className="range-foot">
                   <span className="price">
                     {formatCHF(p.priceCHF)}
-                    <small>Prix provisoire</small>
+                    {p.provisional && <small>Prix provisoire</small>}
                   </span>
                   <Link href={`/produits/${p.slug}`} className={`btn ${p.dark ? "btn--gold" : "btn--dark"}`}>
                     Choisir
@@ -153,7 +163,7 @@ export function Ranges() {
               </article>
             </Reveal>
           ))}
-          <Reveal delay={0.2}>
+          {love && (<Reveal delay={0.2}>
             <article className="range-card glass range-card--wine" style={{ height: "100%" }}>
               <span className="range-badge">{love.badge}</span>
               <h3 className="range-title">
@@ -166,7 +176,7 @@ export function Ranges() {
               <div className="range-foot">
                 <span className="price">
                   {formatCHF(love.priceCHF)}
-                  <small>Prix provisoire</small>
+                  {love.provisional && <small>Prix provisoire</small>}
                 </span>
                 <Link href={`/produits/${love.slug}`} className="btn btn--gold">
                   Voir
@@ -176,7 +186,7 @@ export function Ranges() {
                 </Link>
               </div>
             </article>
-          </Reveal>
+          </Reveal>)}
         </div>
         <p className="footnote">
           * Fonctionnalités du modèle Connect sous réserve de validation technique. Les produits présentés sont des
@@ -222,17 +232,21 @@ function Play() {
 }
 
 /* ---------- 8. Comparatif ---------- */
-const rows: [string, string, string][] = [
-  ["Alarme sonore", "Oui", "Oui"],
-  ["Application smartphone", "—", "Oui*"],
-  ["Alerte aux proches", "—", "Oui*"],
-  ["Partage de localisation", "—", "Oui*"],
-  ["Mousqueton", "Oui", "Oui"],
-  ["Autonomie", "En test", "En test"],
-  ["Prix provisoire", formatCHF(24.9), formatCHF(59.9)],
-];
-
-export function Compare() {
+export async function Compare() {
+  const { getProduct } = await getCatalogApi();
+  const price = (id: string) => {
+    const p = getProduct(id);
+    return p ? formatCHF(p.priceCHF) : "—";
+  };
+  const rows: [string, string, string][] = [
+    ["Alarme sonore", "Oui", "Oui"],
+    ["Application smartphone", "—", "Oui*"],
+    ["Alerte aux proches", "—", "Oui*"],
+    ["Partage de localisation", "—", "Oui*"],
+    ["Mousqueton", "Oui", "Oui"],
+    ["Autonomie", "En test", "En test"],
+    ["Prix provisoire", price("essential"), price("connect")],
+  ];
   return (
     <section className="section section--ivory" id="comparatif" aria-labelledby="compare-title">
       <div className="container">

@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { useState, type FormEvent } from "react";
-import { collections, formatCHF, futureCollections, products } from "@/data/catalog";
+import { formatCHF, futureCollections } from "@/lib/catalog";
+import { useCatalog } from "../CatalogProvider";
 import { Device } from "../Device";
 import { Levitate } from "../Levitate";
 import { ProductVisual } from "../ProductVisual";
@@ -43,9 +44,13 @@ export function GiftBox({ big = false }: { big?: boolean }) {
 
 /* ---------- 6. Collections & couleurs ---------- */
 export function Collections() {
-  const [colId, setColId] = useState<(typeof collections)[number]["id"]>("signature");
-  const col = collections.find((c) => c.id === colId)!;
-  const [finishId, setFinishId] = useState(col.finishes[0].id);
+  const { collections: allCollections, getProduct, products } = useCatalog();
+  const collections = allCollections.filter((c) => c.finishes.length > 0);
+  const showcase = getProduct("essential") ?? products[0];
+  const [colId, setColId] = useState(collections[0]?.id);
+  const col = collections.find((c) => c.id === colId) ?? collections[0];
+  const [finishId, setFinishId] = useState(col?.finishes[0]?.id);
+  if (!col || !showcase) return null;
   const finish = col.finishes.find((f) => f.id === finishId) ?? col.finishes[0];
 
   return (
@@ -64,7 +69,7 @@ export function Collections() {
                 style={{ perspective: 800 }}
               >
                 <Levitate max={16}>
-                  <ProductVisual productId="essential" finishId={finish.id} width={170} />
+                  <ProductVisual productId={showcase.id} finishId={finish.id} width={170} />
                 </Levitate>
               </motion.div>
             </AnimatePresence>
@@ -132,7 +137,9 @@ const upcomingBoxes = [
 ];
 
 export function Gifts() {
-  const love = products.find((p) => p.id === "love")!;
+  const { getProduct } = useCatalog();
+  const love = getProduct("love");
+  if (!love) return null;
   return (
     <section className="section section--ivory" id="coffrets" aria-labelledby="gifts-title">
       <div className="container">

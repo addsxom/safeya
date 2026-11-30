@@ -1,10 +1,13 @@
+"use client";
+
 import Image from "next/image";
-import { getFinish, getProduct, getProductImage, type ProductImageSet } from "@/data/catalog";
+import type { ProductImageSet } from "@/lib/catalog";
+import { useCatalog } from "./CatalogProvider";
 import { Device } from "./Device";
 
 /**
- * Visuel d'un produit dans une couleur : l'image détourée si elle existe
- * (voir `productImages` dans le catalogue), sinon l'alarme provisoire en CSS.
+ * Visuel d'un produit dans une couleur : l'image détourée si elle est
+ * renseignée (admin > produit > couleur), sinon l'alarme provisoire en CSS.
  * `width` = largeur de l'alarme en pixels.
  */
 export function ProductVisual({
@@ -20,6 +23,7 @@ export function ProductVisual({
   width?: number;
   label?: string;
 }) {
+  const { getProduct, getFinish, getProductImage } = useCatalog();
   const product = getProduct(productId);
   const finish = getFinish(finishId);
   const src = getProductImage(productId, finishId, view);

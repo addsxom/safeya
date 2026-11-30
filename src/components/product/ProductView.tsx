@@ -3,19 +3,9 @@
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { useRef, useState, type ReactNode } from "react";
-import {
-  collections,
-  formatCHF,
-  getFinish,
-  getProduct,
-  getProductImage,
-  LOW_STOCK,
-  products,
-  shipping,
-  type Product,
-  type Spec,
-} from "@/data/catalog";
+import { formatCHF, type Product, type Spec } from "@/lib/catalog";
 import { useCart } from "@/lib/cart";
+import { useCatalog } from "../CatalogProvider";
 import { Levitate } from "../Levitate";
 import { ProductVisual } from "../ProductVisual";
 import { Reveal } from "../Reveal";
@@ -26,6 +16,7 @@ type View = "face" | "profil" | "packaging" | "video";
 
 /* ---------- Galerie : produit en relief (image détourée ou visuel provisoire) ---------- */
 function Viewer({ product, finishId }: { product: Product; finishId: string }) {
+  const { getProductImage } = useCatalog();
   const [view, setView] = useState<View>("face");
   const isBox = product.line === "Coffret";
   const hasRealImage = !!getProductImage(product.id, finishId, "front");
@@ -108,13 +99,14 @@ function SpecList({ items }: { items: Spec[] }) {
   );
 }
 
-function stockLabel(n: number) {
+function stockLabel(n: number, low: boolean) {
   if (n <= 0) return { text: "Rupture de stock — bientôt de retour", tone: "out" };
-  if (n <= LOW_STOCK) return { text: `Plus que ${n} en stock`, tone: "low" };
+  if (low) return { text: `Plus que ${n} en stock`, tone: "low" };
   return { text: "En stock", tone: "ok" };
 }
 
 export function ProductView({ productId }: { productId: string }) {
+  const { getProduct, getFinish, collections, products, shipping } = useCatalog();
   const product = getProduct(productId)!;
   const cart = useCart();
   const firstAvailable = product.finishIds.find((id) => (product.stock[id] ?? 0) > 0) ?? product.finishIds[0];
@@ -126,7 +118,7 @@ export function ProductView({ productId }: { productId: string }) {
   const finish = getFinish(finishId)!;
   const inCart = cart.lines.find((l) => l.productId === product.id && l.finishId === finishId)?.qty ?? 0;
   const max = Math.max(0, cart.maxQty(product.id, finishId) - inCart);
-  const stock = stockLabel(product.stock[finishId] ?? 0);
+  const stock = stockLabel(product.stock[finishId] ?? 0, product.lowStock[finishId] ?? false);
 
   const grouped = collections
     .map((c) => ({ ...c, finishes: c.finishes.filter((f) => product.finishIds.includes(f.id)) }))

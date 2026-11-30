@@ -1,7 +1,8 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { getFinish, getProduct, shipping } from "@/data/catalog";
+import { useCatalog } from "@/components/CatalogProvider";
+import { MAX_PER_LINE, type Product } from "./catalog";
 import { prefersReducedMotion } from "./motion";
 
 export type CartLine = { productId: string; finishId: string; qty: number };
@@ -29,9 +30,8 @@ type CartCtx = {
 
 const Ctx = createContext<CartCtx | null>(null);
 const KEY = "safeya-cart-v1";
-const MAX_PER_LINE = 10;
 
-function readStorage(): CartLine[] {
+function readStorage(getProduct: (id: string) => Product | undefined): CartLine[] {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return [];
@@ -50,6 +50,7 @@ function readStorage(): CartLine[] {
 }
 
 export function CartProvider({ children }: { children: ReactNode }) {
+  const { getProduct, getFinish, shipping } = useCatalog();
   const [lines, setLines] = useState<CartLine[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [isOpen, setOpen] = useState(false);
@@ -57,8 +58,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [flights, setFlights] = useState<Flight[]>([]);
 
   useEffect(() => {
-    setLines(readStorage());
+    // Lecture unique au chargement (les lignes dont le produit a disparu du catalogue sont ignorées)
+    setLines(readStorage(getProduct));
     setLoaded(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -73,7 +76,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const maxQty = useCallback((productId: string, finishId: string) => {
     const stock = getProduct(productId)?.stock[finishId] ?? 0;
     return Math.min(stock, MAX_PER_LINE);
-  }, []);
+  }, [getProduct]);
 
   const add: CartCtx["add"] = useCallback(
     (productId, finishId, qty = 1, from) => {
@@ -106,7 +109,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       }
       return true;
     },
-    [lines, maxQty],
+    [lines, maxQty, getFinish],
   );
 
   const setQty: CartCtx["setQty"] = useCallback(
@@ -147,7 +150,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       maxQty,
       endFlight: (id) => setFlights((f) => f.filter((x) => x.id !== id)),
     };
-  }, [lines, isOpen, bump, flights, add, setQty, remove, maxQty]);
+  }, [lines, isOpen, bump, flights, add, setQty, remove, maxQty, getProduct, shipping]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -1,12 +1,11 @@
 /**
- * Catalogue provisoire SAFEYA.
+ * Données initiales du catalogue SAFEYA, chargées UNE fois dans la base par
+ * `npm run db:seed`. Ensuite, tout se modifie depuis l'administration :
+ * modifier ce fichier n'a plus d'effet sur une base déjà remplie.
  *
  * Les produits ne sont pas encore les modèles officiels : prix, couleurs,
  * stocks et caractéristiques sont indicatifs. Toute donnée technique reste
  * marquée « en cours de validation » tant qu'elle n'est pas confirmée.
- *
- * Étape suivante : ce fichier sera remplacé par une base de données
- * administrable depuis le tableau de bord (aucune intervention développeur).
  */
 
 export type Finish = {

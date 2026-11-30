@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef } from "react";
-import { formatCHF, getFinish, getProduct, shipping } from "@/data/catalog";
+import { formatCHF } from "@/lib/catalog";
+import { useCatalog } from "./CatalogProvider";
 import { useCart } from "@/lib/cart";
 import { ProductVisual } from "./ProductVisual";
 import { Close } from "./icons";
@@ -35,6 +36,7 @@ function Flights() {
 
 export function CartDrawer() {
   const cart = useCart();
+  const { getProduct, getFinish, shipping } = useCatalog();
   const closeRef = useRef<HTMLButtonElement>(null);
   const { isOpen, close } = cart;
 
@@ -116,8 +118,9 @@ export function CartDrawer() {
                   <ul className="drawer-lines">
                     <AnimatePresence initial={false}>
                       {cart.lines.map((l) => {
-                        const p = getProduct(l.productId)!;
-                        const f = getFinish(l.finishId)!;
+                        const p = getProduct(l.productId);
+                        const f = getFinish(l.finishId);
+                        if (!p || !f) return null;
                         const max = cart.maxQty(l.productId, l.finishId);
                         return (
                           <motion.li
