@@ -36,14 +36,14 @@ export async function checkPromo(executor: Tx | typeof db, code: string, subtota
     .where(eq(schema.promoCodes.code, code))
     .limit(1);
   const p = row?.p;
-  const invalid = { ok: false as const, error: "Ce code n'est pas valable." };
+  const invalid = { ok: false as const, code: "promoInvalid" as const, vars: {} as Record<string, string | number> };
   if (!p || !p.active) return invalid;
   if (row.inf && !row.inf.active) return invalid;
   if (p.startsAt && p.startsAt > now) return invalid;
   if (p.endsAt && p.endsAt < now) return invalid;
   if (p.maxUses !== null && p.uses >= p.maxUses) return invalid;
   if (subtotalCents < p.minSubtotalCents) {
-    return { ok: false as const, error: `Ce code s'applique dès ${(p.minSubtotalCents / 100).toFixed(2)} CHF d'achat.` };
+    return { ok: false as const, code: "promoMin" as const, vars: { amount: `${(p.minSubtotalCents / 100).toFixed(2)} CHF` } as Record<string, string | number> };
   }
   const discountCents = discountFor(p, subtotalCents);
   if (discountCents <= 0) return invalid;

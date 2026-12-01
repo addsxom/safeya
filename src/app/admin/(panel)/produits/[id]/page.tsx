@@ -6,8 +6,9 @@ import { requireAdmin } from "@/lib/admin/session";
 import type { Spec } from "@/lib/db/schema";
 import { addVariant, updateProduct, updateVariant } from "../../actions";
 import { Flash, type FlashParams } from "../../Flash";
+import { ProductTranslations } from "./Translations";
 
-const specText = (s: Spec[]) => s.map((x) => [x.label, x.value, x.pending ? "à valider" : ""].filter(Boolean).join(" | ")).join("\n");
+const specText = (s: Spec[]) => s.map((x) => `${x.label} | ${x.value}${x.pending ? " | à valider" : ""}`).join("\n");
 const money = (cents: number | null) => (cents === null ? "" : (cents / 100).toFixed(2));
 
 export default async function EditProductPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: FlashParams }) {
@@ -179,6 +180,12 @@ export default async function EditProductPage({ params, searchParams }: { params
           </button>
         </div>
       </form>
+
+      <ProductTranslations
+        id={product.id}
+        fr={{ name: product.name, badge: product.badge, pitch: product.pitch, description: product.description, details: d }}
+        translations={product.translations ?? {}}
+      />
 
       <section className="card">
         <h2>Couleurs, références et visuels</h2>

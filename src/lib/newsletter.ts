@@ -25,7 +25,7 @@ export function unsubscribeUrlFor(sub: { unsubTokenEnc: string | null }, site: s
  * Demande d'inscription. Réponse identique quelle que soit la situation de l'adresse :
  * on ne révèle jamais qui est inscrit. Plusieurs garde-fous limitent les e-mails envoyés.
  */
-export async function requestSubscription(email: string, source: string, site: string) {
+export async function requestSubscription(email: string, source: string, site: string, locale = "fr") {
   const [recent] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(schema.emailOutbox)
@@ -81,7 +81,7 @@ export async function requestSubscription(email: string, source: string, site: s
         ...unsubFields,
       });
     }
-    await enqueueEmail(tx, { to: email, ...newsletterConfirmEmail(confirmUrl, unsubscribeUrl), kind: "newsletter_confirm" });
+    await enqueueEmail(tx, { to: email, ...newsletterConfirmEmail(locale, confirmUrl, unsubscribeUrl), kind: "newsletter_confirm" });
   });
 }
 

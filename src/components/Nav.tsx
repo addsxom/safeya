@@ -3,21 +3,24 @@
 import Link from "next/link";
 import { motion } from "motion/react";
 import { useEffect, useState } from "react";
+import { useI18n } from "@/i18n/client";
 import { useCart } from "@/lib/cart";
-import { Bag, Close, Heart, Menu, Search, User } from "./icons";
-
-const links = [
-  { href: "/#gammes", label: "Boutique" },
-  { href: "/#collections", label: "Collections" },
-  { href: "/#mission", label: "Notre mission" },
-  { href: "/together", label: "SAFEYA Together" },
-  { href: "/#faq", label: "Aide" },
-];
+import { LanguageSwitcher } from "./LanguageSwitcher";
+import { Bag, Close, Heart, Menu } from "./icons";
 
 export function Nav() {
+  const { t, fmt } = useI18n();
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
   const cart = useCart();
+
+  const links = [
+    { href: "/#gammes", label: t.nav.shop },
+    { href: "/#collections", label: t.nav.collections },
+    { href: "/#mission", label: t.nav.mission },
+    { href: "/together", label: t.nav.together },
+    { href: "/#faq", label: t.nav.help },
+  ];
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24);
@@ -29,8 +32,8 @@ export function Nav() {
   return (
     <header className={`nav${scrolled || open ? " is-scrolled" : ""}`}>
       <div className="container">
-        <nav className="nav-inner" aria-label="Navigation principale">
-          <Link href="/" className="logo" aria-label="SAFEYA, accueil">
+        <nav className="nav-inner" aria-label={t.nav.label}>
+          <Link href="/" className="logo" aria-label={t.nav.homeAria}>
             <Heart size={22} />
             SAFEYA
           </Link>
@@ -42,18 +45,15 @@ export function Nav() {
             ))}
           </ul>
           <div className="nav-actions">
-            <button className="icon-btn" aria-label="Rechercher" type="button">
-              <Search />
-            </button>
-            <button className="icon-btn" aria-label="Mon compte" type="button">
-              <User />
-            </button>
+            <span className="nav-lang">
+              <LanguageSwitcher compact />
+            </span>
             <motion.button
               id="cart-button"
               key={cart.bump}
               className="icon-btn"
               type="button"
-              aria-label={`Panier, ${cart.count} article${cart.count > 1 ? "s" : ""}`}
+              aria-label={fmt(cart.count > 1 ? t.nav.cartMany : t.nav.cartOne, { n: cart.count })}
               onClick={cart.open}
               initial={cart.bump ? { scale: 1.35 } : false}
               animate={{ scale: 1 }}
@@ -65,7 +65,7 @@ export function Nav() {
             <button
               className="icon-btn menu-toggle"
               type="button"
-              aria-label={open ? "Fermer le menu" : "Ouvrir le menu"}
+              aria-label={open ? t.nav.closeMenu : t.nav.openMenu}
               aria-expanded={open}
               onClick={() => setOpen((o) => !o)}
             >
@@ -81,6 +81,9 @@ export function Nav() {
               {l.label}
             </Link>
           ))}
+          <div className="mobile-lang">
+            <LanguageSwitcher />
+          </div>
         </div>
       )}
     </header>

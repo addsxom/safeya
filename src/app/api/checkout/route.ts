@@ -7,6 +7,8 @@ import { AttributionSchema, CartSchema, CheckoutError, createCheckout, sweepStal
 import { normalizeCode } from "@/lib/promo";
 import { assertProductionConfig, clientKeyOf, safeErr, siteUrl } from "@/lib/request";
 import { StripeNotConfigured } from "@/lib/stripe";
+import { fmt } from "@/i18n/config";
+import { getLocale, staticDict } from "@/i18n/server";
 
 export const dynamic = "force-dynamic";
 
@@ -25,28 +27,30 @@ function siteOrigin(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   assertProductionConfig();
+  const locale = await getLocale();
+  const E = staticDict(locale).errors;
   // Uniquement depuis le site lui-même
   const origin = req.headers.get("origin");
   if (!origin || origin !== siteOrigin(req)) {
-    return NextResponse.json({ error: "Requête refusée." }, { status: 403 });
+    return NextResponse.json({ error: E.refused }, { status: 403 });
   }
 
   const raw = await req.text();
-  if (raw.length > 10_000) return NextResponse.json({ error: "Panier trop volumineux." }, { status: 413 });
+  if (raw.length > 10_000) return NextResponse.json({ error: E.tooBig }, { status: 413 });
   let json: unknown;
   try {
     json = JSON.parse(raw);
   } catch {
-    return NextResponse.json({ error: "Requête invalide." }, { status: 400 });
+    return NextResponse.json({ error: E.invalid }, { status: 400 });
   }
   const parsed = BodySchema.safeParse(json);
-  if (!parsed.success) return NextResponse.json({ error: "Panier invalide." }, { status: 400 });
+  if (!parsed.success) return NextResponse.json({ error: E.invalidCart }, { status: 400 });
 
   const { ip } = await clientInfo();
   const clientKey = clientKeyOf(ip, parsed.data.clientToken);
   const byClient = hit(`checkout:${clientKey}`, 10, 10 * 60_000);
   const global = hit("checkout:global", 300, 10 * 60_000);
-  if (!byClient.ok || !global.ok) return NextResponse.json({ error: "Trop de tentatives, réessayez dans quelques minutes." }, { status: 429 });
+  if (!byClient.ok || !global.ok) return NextResponse.json({ error: E.tooMany }, { status: 429 });
 
   // Vérification des paiements abandonnés et envoi des e-mails : après la réponse, sans ralentir le client
   after(async () => {
@@ -56,19 +60,20 @@ export async function POST(req: NextRequest) {
 
   try {
     const promoCode = parsed.data.promoCode ? normalizeCode(parsed.data.promoCode) : null;
-    if (parsed.data.promoCode && !promoCode) return NextResponse.json({ error: "Ce code n'est pas valable." }, { status: 409 });
+    if (parsed.data.promoCode && !promoCode) return NextResponse.json({ error: E.promoInvalid }, { status: 409 });
     const { url } = await createCheckout({
       lines: parsed.data.lines,
       attribution: parsed.data.attribution,
       origin: siteOrigin(req),
       clientKey,
       promoCode,
+      locale,
     });
     return NextResponse.json({ url });
   } catch (e) {
-    if (e instanceof CheckoutError) return NextResponse.json({ error: e.message }, { status: 409 });
-    if (e instanceof StripeNotConfigured) return NextResponse.json({ error: "Le paiement n'est pas encore activé." }, { status: 503 });
+    if (e instanceof CheckoutError) return NextResponse.json({ error: e.code ? fmt(E[e.code], e.vars) : E.generic }, { status: 409 });
+    if (e instanceof StripeNotConfigured) return NextResponse.json({ error: E.notEnabled }, { status: 503 });
     console.error("checkout:", safeErr(e));
-    return NextResponse.json({ error: "Le paiement est momentanément indisponible." }, { status: 502 });
+    return NextResponse.json({ error: E.generic }, { status: 502 });
   }
 }

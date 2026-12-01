@@ -35,6 +35,11 @@ const LABELS: Record<string, string> = {
   "promo.toggle": "Code promo activé/désactivé",
   "campaign.create": "Campagne créée",
   "campaign.toggle": "Campagne activée/désactivée",
+  "product.translate": "Traduction de produit",
+  "finish.translate": "Traduction de couleur/collection",
+  "site_text.update": "Texte du site modifié",
+  "review.moderate": "Avis modéré",
+  "review.reply": "Réponse à un avis",
 };
 
 export default async function AuditPage() {

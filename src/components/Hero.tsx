@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import { useI18n } from "@/i18n/client";
 import { useCatalog } from "./CatalogProvider";
 import { Levitate } from "./Levitate";
 import { ProductVisual } from "./ProductVisual";
@@ -9,15 +10,12 @@ import { Arrow, Pin, Phone, Sparkle, Wave } from "./icons";
 
 const PREFERRED = ["ivoire", "rose-nude", "noir-mat", "bordeaux", "titane"];
 
-const chips = [
-  { icon: <Wave size={16} />, text: "Alarme sonore", sub: "puissance en validation" },
-  { icon: <Phone size={16} />, text: "Connectée", sub: "modèle Connect" },
-  { icon: <Pin size={16} />, text: "Alerte aux proches", sub: "sous réserve technique" },
-  { icon: <Sparkle size={16} />, text: "Design discret", sub: "et élégant" },
-];
+const CHIP_ICONS = [<Wave key="w" size={16} />, <Phone key="p" size={16} />, <Pin key="i" size={16} />, <Sparkle key="s" size={16} />];
 
 export function Hero() {
   const { getProduct, products, getFinish } = useCatalog();
+  const { t } = useI18n();
+  const chips = t.hero.chips.map((c, i) => ({ ...c, icon: CHIP_ICONS[i] }));
   // Produit mis en avant : Essential s'il est en vente, sinon le premier produit actif
   const hero = getProduct("essential") ?? products[0];
   const ids = hero ? [...PREFERRED.filter((id) => hero.finishIds.includes(id)), ...hero.finishIds.filter((id) => !PREFERRED.includes(id))] : [];
@@ -53,22 +51,21 @@ export function Hero() {
               SAFEYA
             </motion.p>
             <motion.h1 id="hero-title" className="display" {...appear(0.1)}>
-              Ta liberté <br />
-              <span className="gold-text">n&apos;a pas d&apos;heure.</span>
+              {t.hero.title1} <br />
+              <span className="gold-text">{t.hero.title2}</span>
             </motion.h1>
             <motion.p className="lead" {...appear(0.25)}>
-              Des accessoires de sécurité personnelle élégants, pensés pour vous accompagner partout — et pour
-              pouvoir aider les autres.
+              {t.hero.lead}
             </motion.p>
             <motion.div className="hero-cta" {...appear(0.4)}>
               <a href="#gammes" className="btn btn--gold">
-                Découvrir la collection
+                {t.hero.ctaPrimary}
                 <span className="btn-arrow">
                   <Arrow />
                 </span>
               </a>
               <a href="#mission" className="btn btn--glass">
-                Notre mission
+                {t.hero.ctaSecondary}
               </a>
             </motion.div>
           </div>
@@ -112,7 +109,7 @@ export function Hero() {
               ))}
             </div>
 
-            <div className="hero-swatches glass" role="group" aria-label="Couleur de l'alarme">
+            <div className="hero-swatches glass" role="group" aria-label={t.hero.colorGroup}>
               {heroFinishes.map((f) => (
                 <button
                   key={f.id}

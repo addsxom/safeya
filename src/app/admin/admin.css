@@ -684,6 +684,52 @@
   margin: 0;
 }
 
+/* ---------- Traductions ---------- */
+.tr-block {
+  border: 1px solid var(--a-line);
+  border-radius: 12px;
+  padding: 0 16px;
+  margin-bottom: 10px;
+}
+
+.tr-block summary {
+  cursor: pointer;
+  padding: 14px 0;
+  font-weight: 600;
+}
+
+.tr-block[open] summary {
+  border-bottom: 1px solid var(--a-line);
+  margin-bottom: 14px;
+}
+
+.tr-block form {
+  padding-bottom: 16px;
+}
+
+.admin ::placeholder {
+  color: rgba(248, 243, 236, 0.28);
+}
+
+.text-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+  align-items: end;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--a-line);
+}
+
+.text-row .field {
+  margin: 0;
+}
+
+.lang-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
 /* ---------- Campagnes QR ---------- */
 .qr-grid {
   display: grid;
@@ -811,4 +857,26 @@
   .variant-row {
     grid-template-columns: 1fr 1fr;
   }
+}
+
+/* ---------- Avis ---------- */
+.review-admin-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.review-admin-stars {
+  color: #b08a52;
+  letter-spacing: 2px;
+}
+
+.review-admin h3 {
+  margin: 10px 0 0;
+}
+
+.review-admin-body {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }

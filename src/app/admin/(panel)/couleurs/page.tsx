@@ -1,7 +1,7 @@
 import { asc } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin/session";
-import { createFinish, updateFinish } from "../actions";
+import { createFinish, updateFinish, updateFinishTranslations } from "../actions";
 import { Flash, type FlashParams } from "../Flash";
 
 export default async function FinishesPage({ searchParams }: { searchParams: FlashParams }) {
@@ -49,6 +49,48 @@ export default async function FinishesPage({ searchParams }: { searchParams: Fla
                 </button>
               </form>
             ))}
+          <details className="tr-block" style={{ marginTop: 12 }}>
+            <summary>Traductions de la collection {c.name} et de ses couleurs</summary>
+            <form action={updateFinishTranslations} className="form-grid">
+              <input type="hidden" name="kind" value="collection" />
+              <input type="hidden" name="id" value={c.id} />
+              {(["de", "it", "en"] as const).map((l) => (
+                <div key={l}>
+                  <label className="field">
+                    <span>Nom ({l.toUpperCase()})</span>
+                    <input name={`name_${l}`} defaultValue={c.translations?.[l]?.name ?? ""} placeholder={c.name} maxLength={40} />
+                  </label>
+                  <label className="field">
+                    <span>Accroche ({l.toUpperCase()})</span>
+                    <input name={`tagline_${l}`} defaultValue={c.translations?.[l]?.tagline ?? ""} placeholder={c.tagline} maxLength={200} />
+                  </label>
+                </div>
+              ))}
+              <div className="form-actions">
+                <button className="a-btn" type="submit">
+                  Enregistrer la collection
+                </button>
+              </div>
+            </form>
+            {finishes
+              .filter((f) => f.collectionId === c.id)
+              .map((f) => (
+                <form key={f.id} action={updateFinishTranslations} className="finish-row">
+                  <input type="hidden" name="kind" value="finish" />
+                  <input type="hidden" name="id" value={f.id} />
+                  <span className="swatch-dot" style={{ background: f.body }} title={f.name} />
+                  {(["de", "it", "en"] as const).map((l) => (
+                    <label key={l} className="field">
+                      <span>{l.toUpperCase()}</span>
+                      <input name={`name_${l}`} defaultValue={f.translations?.[l] ?? ""} placeholder={f.name} maxLength={40} />
+                    </label>
+                  ))}
+                  <button className="a-btn" type="submit">
+                    Enregistrer
+                  </button>
+                </form>
+              ))}
+          </details>
           <form action={createFinish} className="finish-row finish-row--new">
             <input type="hidden" name="collectionId" value={c.id} />
             <label className="field">

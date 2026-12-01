@@ -4,6 +4,8 @@ import { db, schema } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin/session";
 import { formatCHF } from "@/lib/catalog";
 import { sweepStaleOrders } from "@/lib/orders";
+import { sendDueReviewInvites } from "@/lib/reviews";
+import { flushOutbox } from "@/lib/email";
 import { stripeMode } from "@/lib/stripe";
 import { after } from "next/server";
 import { STATUS } from "./labels";
@@ -12,6 +14,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   await requireAdmin();
   const { statut, q } = await searchParams;
   if (stripeMode() !== "absent") after(() => sweepStaleOrders(10).catch(() => {}));
+  after(() => sendDueReviewInvites(20).then((n) => (n ? flushOutbox() : undefined)).catch(() => {}));
 
   const filters: SQL[] = [];
   if (statut && Object.hasOwn(STATUS, statut)) filters.push(eq(schema.orders.status, statut as (typeof schema.orders.$inferSelect)["status"]));

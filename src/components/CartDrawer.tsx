@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { browserToken, captureAttribution, readAttribution } from "@/lib/attribution";
 import { track } from "@/lib/consent";
 import { formatCHF } from "@/lib/catalog";
+import { useI18n } from "@/i18n/client";
 import { useCatalog } from "./CatalogProvider";
 import { useCart } from "@/lib/cart";
 import { ProductVisual } from "./ProductVisual";
@@ -39,6 +40,8 @@ function Flights() {
 export function CartDrawer() {
   const cart = useCart();
   const { getProduct, getFinish, shipping, payments } = useCatalog();
+  const { t, fmt } = useI18n();
+  const C = t.cart;
   const closeRef = useRef<HTMLButtonElement>(null);
   const { isOpen, close } = cart;
   const [paying, setPaying] = useState(false);
@@ -61,7 +64,7 @@ export function CartDrawer() {
         body: JSON.stringify({ code, lines: cart.lines, clientToken: browserToken() }),
       });
       const data = (await res.json().catch(() => ({}))) as { code?: string; label?: string; discountCents?: number; error?: string };
-      if (!res.ok || !data.code) throw new Error(data.error ?? "Ce code n'est pas valable.");
+      if (!res.ok || !data.code) throw new Error(data.error ?? t.errors.promoInvalid);
       setPromo({ code: data.code, label: data.label ?? "", discountCents: data.discountCents ?? 0 });
       setPromoInput("");
       setPromoError(null);
@@ -101,10 +104,10 @@ export function CartDrawer() {
         }),
       });
       const data = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
-      if (!res.ok || !data.url) throw new Error(data.error ?? "Le paiement est momentanément indisponible.");
+      if (!res.ok || !data.url) throw new Error(data.error ?? t.errors.generic);
       // Page de paiement Stripe uniquement (jamais une adresse arbitraire)
       const target = new URL(data.url);
-      if (target.protocol !== "https:" || target.hostname !== "checkout.stripe.com") throw new Error("Adresse de paiement inattendue.");
+      if (target.protocol !== "https:" || target.hostname !== "checkout.stripe.com") throw new Error(C.badUrl);
       window.location.assign(target.toString());
     } catch (e) {
       setPayError((e as Error).message);
@@ -156,9 +159,9 @@ export function CartDrawer() {
             >
               <header className="drawer-head">
                 <h2 id="cart-title">
-                  Panier <span className="muted">({cart.count})</span>
+                  {C.title} <span className="muted">({cart.count})</span>
                 </h2>
-                <button ref={closeRef} className="icon-btn" type="button" aria-label="Fermer le panier" onClick={close}>
+                <button ref={closeRef} className="icon-btn" type="button" aria-label={C.close} onClick={close}>
                   <Close />
                 </button>
               </header>
@@ -166,21 +169,19 @@ export function CartDrawer() {
               {cart.count === 0 ? (
                 <div className="drawer-empty">
                   <p className="display" style={{ fontSize: 30 }}>
-                    Votre panier est vide.
+                    {C.empty}
                   </p>
                   <Link href="/#gammes" className="btn btn--gold" onClick={close}>
-                    Découvrir la collection
+                    {C.discover}
                   </Link>
                 </div>
               ) : (
                 <>
                   <div className="free-ship">
                     {cart.remainingForFree > 0 ? (
-                      <span>
-                        Plus que <strong>{formatCHF(cart.remainingForFree)}</strong> pour la livraison offerte
-                      </span>
+                      <span>{fmt(C.freeLeft, { amount: formatCHF(cart.remainingForFree) })}</span>
                     ) : (
-                      <span>Livraison offerte en {shipping.country}</span>
+                      <span>{fmt(C.freeOk, { country: shipping.country })}</span>
                     )}
                     <div className="progress">
                       <span style={{ width: `${freePct}%`, transition: "width .6s var(--ease)" }} />
@@ -215,14 +216,14 @@ export function CartDrawer() {
                                 <strong>{p.name}</strong>
                               </Link>
                               <span className="muted">{f.name}</span>
-                              <div className="qty" role="group" aria-label={`Quantité ${p.name}`}>
-                                <button type="button" aria-label="Retirer un" onClick={() => cart.setQty(l.productId, l.finishId, l.qty - 1)}>
+                              <div className="qty" role="group" aria-label={fmt(C.qtyLabel, { name: p.name })}>
+                                <button type="button" aria-label={C.removeOne} onClick={() => cart.setQty(l.productId, l.finishId, l.qty - 1)}>
                                   −
                                 </button>
                                 <span aria-live="polite">{l.qty}</span>
                                 <button
                                   type="button"
-                                  aria-label="Ajouter un"
+                                  aria-label={C.addOne}
                                   disabled={l.qty >= max}
                                   onClick={() => cart.setQty(l.productId, l.finishId, l.qty + 1)}
                                 >
@@ -233,7 +234,7 @@ export function CartDrawer() {
                             <div className="drawer-price">
                               <span>{formatCHF(p.priceCHF * l.qty)}</span>
                               <button type="button" className="link-btn" onClick={() => cart.remove(l.productId, l.finishId)}>
-                                Retirer
+                                {C.remove}
                               </button>
                             </div>
                           </motion.li>
@@ -247,9 +248,9 @@ export function CartDrawer() {
                       <div className="promo">
                         {promo ? (
                           <p className="promo-applied">
-                            Code <strong>{promo.code}</strong> ({promo.label})
+                            {C.promoCode} <strong>{promo.code}</strong> ({promo.label})
                             <button type="button" className="link-btn" onClick={() => setPromo(null)}>
-                              Retirer
+                              {C.remove}
                             </button>
                           </p>
                         ) : (
@@ -261,18 +262,18 @@ export function CartDrawer() {
                             }}
                           >
                             <label htmlFor="promo-code" className="sr-only">
-                              Code promo
+                              {C.promoLabel}
                             </label>
                             <input
                               id="promo-code"
                               value={promoInput}
                               onChange={(e) => setPromoInput(e.target.value)}
-                              placeholder="Code promo"
+                              placeholder={C.promoPlaceholder}
                               maxLength={30}
                               autoComplete="off"
                             />
                             <button type="submit" className="btn btn--glass" disabled={!promoInput.trim() || promoBusy}>
-                              Appliquer
+                              {C.apply}
                             </button>
                           </form>
                         )}
@@ -285,31 +286,31 @@ export function CartDrawer() {
                     )}
                     <dl className="totals">
                       <div>
-                        <dt>Sous-total</dt>
+                        <dt>{C.subtotal}</dt>
                         <dd>{formatCHF(cart.subtotal)}</dd>
                       </div>
                       {discount > 0 && (
                         <div>
-                          <dt>Remise</dt>
+                          <dt>{C.discount}</dt>
                           <dd>−{formatCHF(discount)}</dd>
                         </div>
                       )}
                       <div>
-                        <dt>Livraison standard</dt>
-                        <dd>{shippingCost === 0 ? "Offerte" : formatCHF(shippingCost)}</dd>
+                        <dt>{C.shippingStandard}</dt>
+                        <dd>{shippingCost === 0 ? C.free : formatCHF(shippingCost)}</dd>
                       </div>
                       <div className="total">
-                        <dt>Total</dt>
+                        <dt>{C.total}</dt>
                         <dd>{formatCHF(cart.subtotal - discount + shippingCost)}</dd>
                       </div>
                     </dl>
                     {payments === "absent" ? (
                       <button className="btn btn--gold" type="button" disabled style={{ width: "100%" }}>
-                        Paiement bientôt disponible
+                        {C.paySoon}
                       </button>
                     ) : (
                       <button className="btn btn--gold" type="button" style={{ width: "100%" }} onClick={checkout} disabled={paying}>
-                        {paying ? "Redirection vers le paiement…" : "Payer en toute sécurité"}
+                        {paying ? C.paying : C.pay}
                       </button>
                     )}
                     {payError && (
@@ -319,10 +320,10 @@ export function CartDrawer() {
                     )}
                     <p className="drawer-note">
                       {payments === "test"
-                        ? "Mode test : aucun paiement réel. Carte de test : 4242 4242 4242 4242, date future, CVC quelconque."
+                        ? C.noteTest
                         : payments === "live"
-                          ? "Paiement sécurisé par Stripe : carte, TWINT, Apple Pay, Google Pay. Frais de livraison calculés à l'étape suivante."
-                          : "Démo : les produits ne sont pas encore en vente. Prix, stocks et frais de livraison provisoires."}
+                          ? C.noteLive
+                          : C.noteDemo}
                     </p>
                   </footer>
                 </>

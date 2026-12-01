@@ -10,6 +10,8 @@ import { checkPromo, releasePromoUse, reservePromoUse } from "./promo";
 import { loadShipping } from "./catalog-server";
 import { MAX_PER_LINE } from "./catalog";
 import { getStripe, stripeMode } from "./stripe";
+import type { Dict } from "@/i18n/dictionaries/fr";
+import type { Locale } from "@/i18n/config";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Order = typeof schema.orders.$inferSelect;
@@ -21,7 +23,16 @@ export const MAX_ORDER_UNITS = 12;
 /** Paiements en cours simultanés pour un même client (au-delà, le plus ancien est annulé) */
 const MAX_PENDING_PER_CLIENT = 2;
 
-export class CheckoutError extends Error {}
+/** Erreur montrée au client : `code` est traduit dans sa langue (dictionnaire « errors »). */
+export class CheckoutError extends Error {
+  constructor(
+    message: string,
+    readonly code?: keyof Dict["errors"],
+    readonly vars: Record<string, string | number> = {},
+  ) {
+    super(message);
+  }
+}
 
 export const CartSchema = z
   .array(
@@ -69,6 +80,7 @@ export async function createCheckout(input: {
   origin: string;
   clientKey: string;
   promoCode?: string | null;
+  locale?: Locale;
 }) {
   // Fusion des lignes identiques, puis tri : ordre de verrouillage stable (pas d'interblocage)
   const merged = new Map<string, { productId: string; finishId: string; qty: number }>();
@@ -79,7 +91,7 @@ export async function createCheckout(input: {
   }
   const lines = [...merged.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, l]) => l);
   if (lines.reduce((n, l) => n + l.qty, 0) > MAX_ORDER_UNITS) {
-    throw new CheckoutError(`${MAX_ORDER_UNITS} articles maximum par commande. Pour une commande plus importante, contactez-nous.`);
+    throw new CheckoutError(`${MAX_ORDER_UNITS} articles maximum par commande.`, "maxUnits", { n: MAX_ORDER_UNITS });
   }
 
   // Un même client ne bloque pas le stock avec plusieurs paiements ouverts : les plus anciens sont fermés
@@ -108,7 +120,7 @@ export async function createCheckout(input: {
         .innerJoin(schema.finishes, eq(schema.variants.finishId, schema.finishes.id))
         .where(and(eq(schema.variants.productId, l.productId), eq(schema.variants.finishId, l.finishId)))
         .limit(1);
-      if (!row || !row.v.active || !row.p.active) throw new CheckoutError("Un article de votre panier n'est plus disponible.");
+      if (!row || !row.v.active || !row.p.active) throw new CheckoutError("Article indisponible", "unavailable");
 
       // Réservation atomique : échoue si le stock est insuffisant
       const reserved = await tx
@@ -117,7 +129,7 @@ export async function createCheckout(input: {
         .where(and(eq(schema.variants.id, row.v.id), sql`${schema.variants.stock} >= ${l.qty}`))
         .returning({ id: schema.variants.id });
       if (!reserved.length) {
-        throw new CheckoutError(`Stock insuffisant pour ${row.p.name} — ${row.f.name}. Ajustez la quantité.`);
+        throw new CheckoutError("Stock insuffisant", "stock", { name: `${row.p.name} — ${row.f.name}` });
       }
 
       subtotal += row.p.priceCents * l.qty;
@@ -139,8 +151,8 @@ export async function createCheckout(input: {
     let promo: (typeof schema.promoCodes.$inferSelect) | null = null;
     if (input.promoCode) {
       const check = await checkPromo(tx, input.promoCode, subtotal);
-      if (!check.ok) throw new CheckoutError(check.error);
-      if (!(await reservePromoUse(tx, check.promo.id))) throw new CheckoutError("Ce code n'est plus disponible.");
+      if (!check.ok) throw new CheckoutError("Code promo refusé", check.code, check.vars);
+      if (!(await reservePromoUse(tx, check.promo.id))) throw new CheckoutError("Code promo épuisé", "promoGone");
       promo = check.promo;
       discount = check.discountCents;
     }
@@ -159,6 +171,7 @@ export async function createCheckout(input: {
         nextSweepAt: new Date(Date.now() + (CHECKOUT_MINUTES + 5) * 60_000),
         attribution: input.attribution ?? null,
         livemode: isLive(),
+        locale: input.locale ?? "fr",
         checkoutKey,
         cancelToken,
         clientKey: input.clientKey,
@@ -206,7 +219,8 @@ export async function createCheckout(input: {
       {
         mode: "payment",
         currency: "chf",
-        locale: "fr",
+        // Page de paiement Stripe dans la langue du client
+        locale: input.locale ?? "fr",
         line_items: order.items.map((i) => ({
           quantity: i.quantity,
           price_data: {
@@ -428,7 +442,7 @@ export async function handleStripeEvent(event: Stripe.Event) {
             const sub = await tx.query.newsletterSubscribers.findFirst({ where: eq(schema.newsletterSubscribers.email, email) });
             const site = process.env.SITE_URL?.replace(/\/+$/, "");
             if (sub?.status === "confirmed" && site) {
-              await enqueueEmail(tx, { to: email, ...recoveryEmail(order.number, `${site}/`, unsubscribeUrlFor(sub, site)), kind: "recovery", orderId });
+              await enqueueEmail(tx, { to: email, ...recoveryEmail(order.locale, order.number, `${site}/`, unsubscribeUrlFor(sub, site)), kind: "recovery", orderId });
               await logEvent(tx, orderId, "recovery", "E-mail de relance envoyé (inscrit à la newsletter)");
             }
           }
@@ -585,7 +599,15 @@ export async function setShipped(orderId: number, adminId: number, carrier: stri
   return db.transaction(async (tx) => {
     const [o] = await tx
       .update(schema.orders)
-      .set({ status: "shipped", carrier, trackingNumber, shippedAt: new Date(), updatedAt: new Date() })
+      .set({
+        status: "shipped",
+        carrier,
+        trackingNumber,
+        shippedAt: new Date(),
+        // Invitation à laisser un avis une semaine après l'expédition (une seule fois par commande)
+        reviewInviteAt: sql`coalesce(${schema.orders.reviewInviteAt}, now() + interval '7 days')`,
+        updatedAt: new Date(),
+      })
       .where(and(eq(schema.orders.id, orderId), inArray(schema.orders.status, ["paid", "preparing"])))
       .returning();
     if (!o) return false;

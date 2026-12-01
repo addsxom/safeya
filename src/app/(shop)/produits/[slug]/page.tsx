@@ -1,12 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ProductView } from "@/components/product/ProductView";
-import { getCatalogApi, loadCatalog } from "@/lib/catalog-server";
-
-export async function generateStaticParams() {
-  const { products } = await loadCatalog();
-  return products.map((p) => ({ slug: p.slug }));
-}
+import { getCatalogApi } from "@/lib/catalog-server";
+import { publishedReviews, reviewSummary } from "@/lib/reviews";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
@@ -20,5 +16,6 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   const product = (await getCatalogApi()).getProduct(slug);
   // getProduct accepte aussi l'identifiant : on exige le slug exact
   if (!product || product.slug !== slug) notFound();
-  return <ProductView productId={product.id} />;
+  const [reviews, summary] = await Promise.all([publishedReviews(product.id, 30), reviewSummary(product.id)]);
+  return <ProductView productId={product.id} reviews={reviews} summary={summary} />;
 }

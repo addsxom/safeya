@@ -21,6 +21,8 @@ export const collections = pgTable("collections", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
   tagline: text("tagline").notNull().default(""),
+  /** Traductions : { de: { name, tagline }, … } (le français est dans name/tagline) */
+  translations: jsonb("translations").$type<Partial<Record<string, { name?: string; tagline?: string }>>>().notNull().default({}),
   sort: integer("sort").notNull().default(0),
 });
 
@@ -34,6 +36,8 @@ export const finishes = pgTable("finishes", {
   body: text("body").notNull(),
   /** Couleur des détails métalliques (#RRGGBB) */
   accent: text("accent").notNull(),
+  /** Nom traduit : { de: "Elfenbein", … } */
+  translations: jsonb("translations").$type<Partial<Record<string, string>>>().notNull().default({}),
   sort: integer("sort").notNull().default(0),
 });
 
@@ -51,6 +55,15 @@ export type ProductDetails = {
   warranty: string;
   contents?: string[];
   related: string[];
+};
+
+/** Contenu traduisible d'une fiche produit (champ absent = texte français utilisé) */
+export type ProductTranslation = {
+  name?: string;
+  pitch?: string;
+  description?: string;
+  badge?: string;
+  details?: Partial<ProductDetails>;
 };
 
 export const productLine = pgEnum("product_line", ["Essential", "Connect", "Coffret"]);
@@ -73,6 +86,8 @@ export const products = pgTable("products", {
   /** Prix et caractéristiques provisoires (affiche les mentions « provisoire ») */
   provisional: boolean("provisional").notNull().default(true),
   details: jsonb("details").$type<ProductDetails>().notNull(),
+  /** Traductions de la fiche : { de: {…}, it: {…}, en: {…} } */
+  translations: jsonb("translations").$type<Partial<Record<string, ProductTranslation>>>().notNull().default({}),
   sort: integer("sort").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -209,6 +224,13 @@ export const orders = pgTable(
     attribution: jsonb("attribution").$type<Attribution>(),
     /** false = commande passée avec les clés de TEST Stripe (exclue des statistiques réelles) */
     livemode: boolean("livemode").notNull().default(false),
+    /** Langue du client (e-mails, page de paiement) */
+    locale: text("locale").notNull().default("fr"),
+    /** Invitation à laisser un avis : envoyée à cette date (expédition + 7 jours) */
+    reviewInviteAt: timestamp("review_invite_at", { withTimezone: true }),
+    reviewInvitedAt: timestamp("review_invited_at", { withTimezone: true }),
+    /** Empreinte du jeton du lien d'avis (le jeton brut n'est jamais stocké) */
+    reviewTokenHash: text("review_token_hash").unique(),
     /** Clé d'idempotence unique envoyée à Stripe à la création du paiement */
     checkoutKey: text("checkout_key"),
     /** Jeton secret de l'adresse « paiement annulé » (libère le stock immédiatement) */
@@ -314,6 +336,55 @@ export const emailOutbox = pgTable("email_outbox", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   sentAt: timestamp("sent_at", { withTimezone: true }),
 });
+
+/* =========================================================
+   Avis clients (achats vérifiés uniquement)
+   ========================================================= */
+
+export const reviewStatus = pgEnum("review_status", ["pending", "published", "rejected"]);
+
+export const reviews = pgTable(
+  "reviews",
+  {
+    id: serial("id").primaryKey(),
+    orderId: integer("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    productId: text("product_id").notNull(),
+    rating: integer("rating").notNull(),
+    title: text("title"),
+    body: text("body").notNull(),
+    /** Prénom + initiale, saisi par le client */
+    authorName: text("author_name").notNull(),
+    locale: text("locale").notNull().default("fr"),
+    status: reviewStatus("status").notNull().default("pending"),
+    /** Réponse publique de SAFEYA (facultative) */
+    reply: text("reply"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("reviews_order_product").on(t.orderId, t.productId),
+    index("reviews_product_status").on(t.productId, t.status),
+    check("reviews_rating_range", sql`${t.rating} BETWEEN 1 AND 5`),
+  ],
+);
+
+/* =========================================================
+   Textes du site modifiables (par langue)
+   ========================================================= */
+
+export const siteTexts = pgTable(
+  "site_texts",
+  {
+    /** Chemin dans le dictionnaire, ex. « hero.lead » */
+    key: text("key").notNull(),
+    locale: text("locale").notNull(),
+    value: text("value").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("site_texts_key_locale").on(t.key, t.locale)],
+);
 
 /* =========================================================
    Marketing

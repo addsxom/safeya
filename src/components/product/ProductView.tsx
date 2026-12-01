@@ -6,6 +6,11 @@ import { useRef, useState, type ReactNode } from "react";
 import { formatCHF, type Product, type Spec } from "@/lib/catalog";
 import { useCart } from "@/lib/cart";
 import { useCatalog } from "../CatalogProvider";
+import { useI18n } from "@/i18n/client";
+import { fmt } from "@/i18n/config";
+import type { Dict } from "@/i18n/dictionaries/fr";
+import type { PublicReview } from "@/lib/reviews";
+import { ReviewList, Stars } from "../ReviewList";
 import { Levitate } from "../Levitate";
 import { ProductVisual } from "../ProductVisual";
 import { Reveal } from "../Reveal";
@@ -17,15 +22,16 @@ type View = "face" | "profil" | "packaging" | "video";
 /* ---------- Galerie : produit en relief (image détourée ou visuel provisoire) ---------- */
 function Viewer({ product, finishId }: { product: Product; finishId: string }) {
   const { getProductImage } = useCatalog();
+  const { t } = useI18n();
   const [view, setView] = useState<View>("face");
   const isBox = product.line === "Coffret";
   const hasRealImage = !!getProductImage(product.id, finishId, "front");
 
   const views: { id: View; label: string }[] = [
-    { id: "face", label: isBox ? "Coffret" : "Face" },
-    ...(isBox ? [] : [{ id: "profil" as View, label: "Profil" }]),
-    { id: "packaging", label: "Packaging" },
-    { id: "video", label: "Vidéo" },
+    { id: "face", label: isBox ? t.product.views.box : t.product.views.face },
+    ...(isBox ? [] : [{ id: "profil" as View, label: t.product.views.profile }]),
+    { id: "packaging", label: t.product.views.packaging },
+    { id: "video", label: t.product.views.video },
   ];
 
   return (
@@ -67,15 +73,15 @@ function Viewer({ product, finishId }: { product: Product; finishId: string }) {
             )}
             {view === "video" && (
               <p className="muted" style={{ textAlign: "center", maxWidth: 260 }}>
-                Vidéo de démonstration disponible avec les produits officiels.
+                {t.product.videoSoon}
               </p>
             )}
           </motion.div>
         </AnimatePresence>
-        {view === "face" && !isBox && <span className="viewer-hint">Survolez pour voir le relief</span>}
-        {!hasRealImage && <span className="viewer-proto">Visuel provisoire</span>}
+        {view === "face" && !isBox && <span className="viewer-hint">{t.product.hoverHint}</span>}
+        {!hasRealImage && <span className="viewer-proto">{t.product.provisionalVisual}</span>}
       </div>
-      <div className="viewer-thumbs" role="tablist" aria-label="Vues du produit">
+      <div className="viewer-thumbs" role="tablist" aria-label={t.product.viewsLabel}>
         {views.map((v) => (
           <button key={v.id} role="tab" type="button" aria-selected={view === v.id} className="viewer-thumb" onClick={() => setView(v.id)}>
             {v.label}
@@ -99,14 +105,24 @@ function SpecList({ items }: { items: Spec[] }) {
   );
 }
 
-function stockLabel(n: number, low: boolean) {
-  if (n <= 0) return { text: "Rupture de stock — bientôt de retour", tone: "out" };
-  if (low) return { text: `Plus que ${n} en stock`, tone: "low" };
-  return { text: "En stock", tone: "ok" };
+function stockLabel(n: number, low: boolean, t: Dict) {
+  if (n <= 0) return { text: t.product.stockOut, tone: "out" };
+  if (low) return { text: fmt(t.product.stockLow, { n }), tone: "low" };
+  return { text: t.product.stockOk, tone: "ok" };
 }
 
-export function ProductView({ productId }: { productId: string }) {
-  const { getProduct, getFinish, collections, products, shipping } = useCatalog();
+export function ProductView({
+  productId,
+  reviews,
+  summary,
+}: {
+  productId: string;
+  reviews: PublicReview[];
+  summary: { count: number; average: number | null };
+}) {
+  const { getProduct, getFinish, collections, products, shipping, payments } = useCatalog();
+  const { t, intl } = useI18n();
+  const P = t.product;
   const product = getProduct(productId)!;
   const cart = useCart();
   const firstAvailable = product.finishIds.find((id) => (product.stock[id] ?? 0) > 0) ?? product.finishIds[0];
@@ -118,7 +134,7 @@ export function ProductView({ productId }: { productId: string }) {
   const finish = getFinish(finishId)!;
   const inCart = cart.lines.find((l) => l.productId === product.id && l.finishId === finishId)?.qty ?? 0;
   const max = Math.max(0, cart.maxQty(product.id, finishId) - inCart);
-  const stock = stockLabel(product.stock[finishId] ?? 0, product.lowStock[finishId] ?? false);
+  const stock = stockLabel(product.stock[finishId] ?? 0, product.lowStock[finishId] ?? false, t);
 
   const grouped = collections
     .map((c) => ({ ...c, finishes: c.finishes.filter((f) => product.finishIds.includes(f.id)) }))
@@ -126,26 +142,26 @@ export function ProductView({ productId }: { productId: string }) {
 
   function addToCart() {
     const ok = cart.add(product.id, finishId, qty, addRef.current);
-    setMsg(ok ? null : "Quantité indisponible pour cette couleur.");
+    setMsg(ok ? null : P.qtyUnavailable);
     if (ok) setQty(1);
   }
 
   const related = product.related.map((id) => products.find((p) => p.id === id)!).filter(Boolean);
 
   const sections: { title: string; body: ReactNode }[] = [
-    { title: "Description", body: <p>{product.description}</p> },
+    { title: P.sections.description, body: <p>{product.description}</p> },
     ...(product.contents
-      ? [{ title: "Contenu du coffret", body: <ul className="bullets">{product.contents.map((c) => <li key={c}>{c}</li>)}</ul> }]
+      ? [{ title: P.sections.contents, body: <ul className="bullets">{product.contents.map((c) => <li key={c}>{c}</li>)}</ul> }]
       : []),
-    { title: "Caractéristiques techniques", body: <SpecList items={product.specs} /> },
-    { title: "Matériaux", body: <ul className="bullets">{product.materials.map((m) => <li key={m}>{m}</li>)}</ul> },
-    { title: "Tests de résistance et de durabilité", body: <SpecList items={product.tests} /> },
-    { title: "Autonomie", body: <SpecList items={product.battery} /> },
-    { title: "Utilisation", body: <ol className="bullets">{product.usage.map((u) => <li key={u}>{u}</li>)}</ol> },
-    { title: "Packaging", body: <p>{product.packaging}</p> },
-    { title: "Garantie", body: <p>{product.warranty}</p> },
+    { title: P.sections.specs, body: <SpecList items={product.specs} /> },
+    { title: P.sections.materials, body: <ul className="bullets">{product.materials.map((m) => <li key={m}>{m}</li>)}</ul> },
+    { title: P.sections.tests, body: <SpecList items={product.tests} /> },
+    { title: P.sections.battery, body: <SpecList items={product.battery} /> },
+    { title: P.sections.usage, body: <ol className="bullets">{product.usage.map((u) => <li key={u}>{u}</li>)}</ol> },
+    { title: P.sections.packaging, body: <p>{product.packaging}</p> },
+    { title: P.sections.warranty, body: <p>{product.warranty}</p> },
     {
-      title: "Livraison & retours",
+      title: P.sections.shipping,
       body: (
         <>
           <ul className="bullets">
@@ -154,10 +170,10 @@ export function ProductView({ productId }: { productId: string }) {
                 {o.name} : {formatCHF(o.priceCHF)} — {o.delay}
               </li>
             ))}
-            <li>Livraison offerte dès {formatCHF(shipping.freeFromCHF)} d&apos;achat.</li>
-            <li>Livraison en {shipping.country} uniquement pour le lancement.</li>
+            <li>{fmt(P.shippingFree, { amount: formatCHF(shipping.freeFromCHF) })}</li>
+            <li>{fmt(P.shippingCountry, { country: shipping.country })}</li>
           </ul>
-          <p className="muted">Tarifs et délais provisoires. La politique de retour sera publiée avant l&apos;ouverture des ventes.</p>
+          <p className="muted">{P.shippingNote}</p>
         </>
       ),
     },
@@ -166,8 +182,8 @@ export function ProductView({ productId }: { productId: string }) {
   return (
     <main className="product-page">
       <div className="container">
-        <nav className="breadcrumb" aria-label="Fil d'Ariane">
-          <Link href="/">Accueil</Link> <span aria-hidden>/</span> <Link href="/#gammes">Boutique</Link> <span aria-hidden>/</span>{" "}
+        <nav className="breadcrumb" aria-label={t.common.breadcrumb}>
+          <Link href="/">{t.common.home}</Link> <span aria-hidden>/</span> <Link href="/#gammes">{t.common.shop}</Link> <span aria-hidden>/</span>{" "}
           <span aria-current="page">{product.name}</span>
         </nav>
 
@@ -188,12 +204,12 @@ export function ProductView({ productId }: { productId: string }) {
 
             <div className="price" style={{ fontSize: 30, marginTop: 24 }}>
               {formatCHF(product.priceCHF)}
-              <small>Prix provisoire · TVA incluse</small>
+              <small>{product.provisional ? P.priceProvisional : P.priceFinal}</small>
             </div>
 
             <fieldset className="color-picker">
               <legend>
-                Couleur : <strong>{finish.name}</strong>
+                {P.color} : <strong>{finish.name}</strong>
               </legend>
               {grouped.map((c) => (
                 <div key={c.id} className="color-group">
@@ -207,7 +223,7 @@ export function ProductView({ productId }: { productId: string }) {
                           type="button"
                           className={`swatch swatch--lg${out ? " swatch--out" : ""}`}
                           style={{ background: f.body }}
-                          aria-label={`${f.name}${out ? " (rupture)" : ""}`}
+                          aria-label={`${f.name}${out ? P.outSuffix : ""}`}
                           aria-pressed={f.id === finishId}
                           title={f.name}
                           onClick={() => {
@@ -226,21 +242,21 @@ export function ProductView({ productId }: { productId: string }) {
             <p className={`stock stock--${stock.tone}`} role="status">
               <span className="stock-dot" />
               {stock.text}
-              <span className="muted"> · stock de démonstration</span>
+              {product.provisional && <span className="muted">{P.demoStock}</span>}
             </p>
 
             <div className="buy-row">
-              <div className="qty qty--lg" role="group" aria-label="Quantité">
-                <button type="button" aria-label="Diminuer" disabled={qty <= 1} onClick={() => setQty((q) => Math.max(1, q - 1))}>
+              <div className="qty qty--lg" role="group" aria-label={P.qty}>
+                <button type="button" aria-label={P.decrease} disabled={qty <= 1} onClick={() => setQty((q) => Math.max(1, q - 1))}>
                   −
                 </button>
                 <span aria-live="polite">{qty}</span>
-                <button type="button" aria-label="Augmenter" disabled={qty >= max} onClick={() => setQty((q) => Math.min(max, q + 1))}>
+                <button type="button" aria-label={P.increase} disabled={qty >= max} onClick={() => setQty((q) => Math.min(max, q + 1))}>
                   +
                 </button>
               </div>
               <button ref={addRef} type="button" className="btn btn--gold add-btn" disabled={max <= 0} onClick={addToCart}>
-                {max <= 0 ? ((product.stock[finishId] ?? 0) <= 0 ? "Indisponible" : "Quantité max. au panier") : "Ajouter au panier"}
+                {max <= 0 ? ((product.stock[finishId] ?? 0) <= 0 ? P.unavailable : P.maxInCart) : P.add}
                 {max > 0 && (
                   <span className="btn-arrow">
                     <Arrow />
@@ -256,19 +272,21 @@ export function ProductView({ productId }: { productId: string }) {
 
             <ul className="reassure">
               <li>
-                <Truck size={18} /> Livraison offerte dès {formatCHF(shipping.freeFromCHF)} en {shipping.country}
+                <Truck size={18} /> {fmt(P.freeShipping, { amount: formatCHF(shipping.freeFromCHF), country: shipping.country })}
               </li>
               <li>
-                <Shield size={18} /> Paiement sécurisé (bientôt disponible)
+                <Shield size={18} /> {payments === "absent" ? P.securePaymentSoon : P.securePayment}
               </li>
             </ul>
-            <p className="footnote" style={{ marginTop: 12 }}>
-              Prototype : produit pas encore en vente. Le panier fonctionne en démonstration.
-            </p>
+            {product.provisional && (
+              <p className="footnote" style={{ marginTop: 12 }}>
+                {P.prototypeNote}
+              </p>
+            )}
           </div>
         </div>
 
-        <section className="product-details" aria-label="Détails du produit">
+        <section className="product-details" aria-label={P.detailsLabel}>
           {sections.map((s, i) => (
             <details key={s.title} className="detail glass" open={i === 0}>
               <summary>
@@ -285,26 +303,36 @@ export function ProductView({ productId }: { productId: string }) {
         <Reveal>
           <section className="product-block" aria-labelledby="reviews-title">
             <h2 id="reviews-title" className="display" style={{ fontSize: 40 }}>
-              Avis clients vérifiés
+              {t.reviews.productTitle}
             </h2>
-            <div className="reviews-empty glass" style={{ marginTop: 24 }}>
-              <div className="stars" aria-hidden>
-                {[0, 1, 2, 3, 4].map((i) => (
-                  <Star key={i} />
-                ))}
-              </div>
-              <p style={{ margin: 0, color: "var(--ink-soft)" }}>
-                Aucun avis pour l&apos;instant. Seuls les acheteurs vérifiés pourront noter ce produit après réception.
+            {summary.count > 0 && summary.average !== null && (
+              <p className="review-summary">
+                <Stars rating={summary.average} label={fmt(t.reviews.stars, { n: summary.average })} />{" "}
+                {fmt(t.reviews.average, { avg: summary.average.toLocaleString(intl), n: summary.count })}
               </p>
-              <span className="soon">Bientôt</span>
-            </div>
+            )}
+            {reviews.length > 0 ? (
+              <div style={{ marginTop: 24 }}>
+                <ReviewList reviews={reviews} t={t} intl={intl} />
+              </div>
+            ) : (
+              <div className="reviews-empty glass" style={{ marginTop: 24 }}>
+                <div className="stars" aria-hidden>
+                  {[0, 1, 2, 3, 4].map((i) => (
+                    <Star key={i} />
+                  ))}
+                </div>
+                <p style={{ margin: 0, color: "var(--ink-soft)" }}>{t.reviews.productEmpty}</p>
+                <span className="soon">{t.common.comingSoon}</span>
+              </div>
+            )}
           </section>
         </Reveal>
 
         <Reveal>
           <section className="product-block" aria-labelledby="related-title">
             <h2 id="related-title" className="display" style={{ fontSize: 40 }}>
-              Complétez votre sélection
+              {P.related}
             </h2>
             <div className="related">
               {related.map((r) => {

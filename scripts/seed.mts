@@ -3,6 +3,8 @@
  * Sans effet sur ce qui existe déjà : les modifications faites dans l'admin sont conservées.
  */
 import { collections, productImages, products, shipping } from "../src/data/seed.ts";
+import { collectionTranslations, finishTranslations, productTranslations } from "../src/data/seed-translations.ts";
+import { and, eq, sql } from "drizzle-orm";
 import { connect } from "./db.mts";
 
 const { db, pool, schema } = connect();
@@ -91,6 +93,17 @@ try {
       options: shipping.options.map((o) => ({ id: o.id, name: o.name, priceCents: o.priceCHF * 100, delay: o.delay })),
     };
     await tx.insert(schema.settings).values({ key: "shipping", value }).onConflictDoNothing();
+
+    // Traductions initiales : seulement là où rien n'a encore été traduit (l'admin a toujours le dernier mot)
+    for (const [id, tr] of Object.entries(productTranslations)) {
+      await tx.update(schema.products).set({ translations: tr }).where(and(eq(schema.products.id, id), sql`${schema.products.translations} = '{}'::jsonb`));
+    }
+    for (const [id, tr] of Object.entries(finishTranslations)) {
+      await tx.update(schema.finishes).set({ translations: tr }).where(and(eq(schema.finishes.id, id), sql`${schema.finishes.translations} = '{}'::jsonb`));
+    }
+    for (const [id, tr] of Object.entries(collectionTranslations)) {
+      await tx.update(schema.collections).set({ translations: tr }).where(and(eq(schema.collections.id, id), sql`${schema.collections.translations} = '{}'::jsonb`));
+    }
   });
   console.log("Catalogue initial en place.");
 } finally {

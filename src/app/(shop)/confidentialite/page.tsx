@@ -35,6 +35,11 @@ export default function Confidentialite() {
           confirmé à la newsletter (désinscription en un clic).
         </li>
         <li>
+          <strong>Avis clients</strong> : une semaine après l&apos;expédition, un seul e-mail vous invite à donner votre avis
+          sur les produits reçus (intérêt légitime : informer les autres acheteurs). Si vous déposez un avis, il est publié
+          après vérification avec votre prénom et l&apos;initiale saisis ; vous pouvez demander sa suppression à tout moment.
+        </li>
+        <li>
           <strong>Mesure d&apos;audience et publicité</strong> : uniquement avec votre accord (voir{" "}
           <Link href="/cookies">cookies</Link>).
         </li>

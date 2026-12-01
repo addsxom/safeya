@@ -9,6 +9,7 @@ import { db, schema } from "@/lib/db";
 import { audit, requireAdmin } from "@/lib/admin/session";
 import type { ProductDetails, Spec } from "@/lib/db/schema";
 import { FLASH_COOKIE } from "./Flash";
+import { isEditableKey } from "@/i18n/editable";
 
 /* ---------- Utilitaires ---------- */
 
@@ -132,6 +133,22 @@ export async function updateProduct(formData: FormData) {
     related: formData.getAll("related").map(String).filter((r) => r !== id && allIds.has(r)),
   };
 
+  // Valeur technique modifiée en français : les traductions de ce bloc ne sont plus à jour.
+  // Elles sont retirées (le français s'affiche) jusqu'à ce qu'elles soient refaites.
+  const SENSITIVE = ["specs", "tests", "battery"] as const;
+  const changed = SENSITIVE.filter((k) => JSON.stringify(existing.details[k] ?? []) !== JSON.stringify(details[k]));
+  let translations = existing.translations;
+  if (changed.length && translations) {
+    translations = Object.fromEntries(
+      Object.entries(translations).map(([l, tr]) => {
+        if (!tr?.details) return [l, tr];
+        const rest = { ...tr.details };
+        for (const k of changed) delete rest[k];
+        return [l, { ...tr, details: rest }];
+      }),
+    );
+  }
+
   await db
     .update(schema.products)
     .set({
@@ -148,11 +165,13 @@ export async function updateProduct(formData: FormData) {
       provisional: d.provisional,
       sort: d.sort,
       details,
+      translations,
       updatedAt: new Date(),
     })
     .where(eq(schema.products.id, id));
 
   await audit(admin.id, "product.update", "product", id, {
+    staleTranslations: changed.length ? changed : undefined,
     price: existing.priceCents !== d.price ? [existing.priceCents, d.price] : undefined,
     active: existing.active !== d.active ? d.active : undefined,
   });
@@ -398,4 +417,103 @@ export async function updateShipping(formData: FormData) {
   await audit(admin.id, "settings.shipping", "settings", "shipping", value);
   refreshShop();
   redirect("/admin/livraison?ok=1");
+}
+
+/* ---------- Traductions (allemand, italien, anglais) ---------- */
+
+const TRANSLATED_LOCALES = ["de", "it", "en"] as const;
+type TrLocale = (typeof TRANSLATED_LOCALES)[number];
+
+function readLocale(formData: FormData): TrLocale | null {
+  const l = String(formData.get("locale") ?? "");
+  return (TRANSLATED_LOCALES as readonly string[]).includes(l) ? (l as TrLocale) : null;
+}
+
+const short = (v: FormDataEntryValue | null, max: number) => String(v ?? "").trim().slice(0, max);
+
+/** Traduction d'une fiche produit : un champ vide reprend le texte français */
+export async function updateProductTranslation(formData: FormData) {
+  const { admin } = await requireAdmin();
+  const id = String(formData.get("id") ?? "");
+  const path = `/admin/produits/${encodeURIComponent(id)}`;
+  const locale = readLocale(formData);
+  if (!locale) return fail(path, "Langue inconnue");
+  const product = await db.query.products.findFirst({ where: eq(schema.products.id, id) });
+  if (!product) return fail("/admin/produits", "Produit introuvable");
+
+  const details: Partial<ProductDetails> = {};
+  const listFields = ["highlights", "materials", "usage", "contents"] as const;
+  for (const f of listFields) {
+    const v = lines(formData.get(f));
+    if (v.length) details[f] = f === "highlights" ? v.slice(0, 6) : v;
+  }
+  const specFields = ["specs", "tests", "battery"] as const;
+  for (const f of specFields) {
+    const v = specLines(formData.get(f));
+    if (v.length) details[f] = v;
+  }
+  for (const f of ["packaging", "warranty"] as const) {
+    const v = short(formData.get(f), 1000);
+    if (v) details[f] = v;
+  }
+
+  const tr = {
+    name: short(formData.get("name"), 120) || undefined,
+    badge: short(formData.get("badge"), 40) || undefined,
+    pitch: short(formData.get("pitch"), 300) || undefined,
+    description: short(formData.get("description"), 4000) || undefined,
+    details,
+  };
+  const translations = { ...(product.translations ?? {}), [locale]: tr };
+  await db.update(schema.products).set({ translations, updatedAt: new Date() }).where(eq(schema.products.id, id));
+  await audit(admin.id, "product.translate", "product", id, { locale });
+  refreshShop();
+  redirect(`${path}?ok=1#trad-${locale}`);
+}
+
+/** Noms traduits des couleurs et des collections */
+export async function updateFinishTranslations(formData: FormData) {
+  const { admin } = await requireAdmin({ owner: true });
+  const id = String(formData.get("id") ?? "");
+  const kind = String(formData.get("kind") ?? "");
+  if (kind === "finish") {
+    const translations = Object.fromEntries(
+      TRANSLATED_LOCALES.map((l) => [l, short(formData.get(`name_${l}`), 40)]).filter(([, v]) => v),
+    );
+    const done = await db.update(schema.finishes).set({ translations }).where(eq(schema.finishes.id, id)).returning({ id: schema.finishes.id });
+    if (!done.length) return fail("/admin/couleurs", "Couleur introuvable");
+  } else if (kind === "collection") {
+    const translations = Object.fromEntries(
+      TRANSLATED_LOCALES.map((l) => [l, { name: short(formData.get(`name_${l}`), 40) || undefined, tagline: short(formData.get(`tagline_${l}`), 200) || undefined }]),
+    );
+    const done = await db.update(schema.collections).set({ translations }).where(eq(schema.collections.id, id)).returning({ id: schema.collections.id });
+    if (!done.length) return fail("/admin/couleurs", "Collection introuvable");
+  } else {
+    return fail("/admin/couleurs", "Élément inconnu");
+  }
+  await audit(admin.id, "finish.translate", kind, id);
+  refreshShop();
+  redirect("/admin/couleurs?ok=1");
+}
+
+/* ---------- Textes du site ---------- */
+
+export async function updateSiteText(formData: FormData) {
+  const { admin } = await requireAdmin({ owner: true });
+  const key = String(formData.get("key") ?? "");
+  const locale = String(formData.get("locale") ?? "");
+  if (!isEditableKey(key) || !["fr", "de", "it", "en"].includes(locale)) return fail("/admin/textes", "Texte inconnu");
+  const value = String(formData.get("value") ?? "").trim().slice(0, 2000);
+  if (value) {
+    await db
+      .insert(schema.siteTexts)
+      .values({ key, locale, value })
+      .onConflictDoUpdate({ target: [schema.siteTexts.key, schema.siteTexts.locale], set: { value, updatedAt: new Date() } });
+  } else {
+    // Champ vidé : retour au texte par défaut
+    await db.delete(schema.siteTexts).where(and(eq(schema.siteTexts.key, key), eq(schema.siteTexts.locale, locale)));
+  }
+  await audit(admin.id, "site_text.update", "site_text", `${key}:${locale}`);
+  refreshShop();
+  redirect(`/admin/textes?langue=${locale}&ok=1`);
 }

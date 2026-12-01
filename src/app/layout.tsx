@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Cormorant_Garamond, Manrope } from "next/font/google";
+import { INTL_LOCALE } from "@/i18n/config";
+import { getDict, getLocale } from "@/i18n/server";
 import { FORCE_ANIMATIONS } from "@/lib/motion";
 import "./globals.css";
 
@@ -18,20 +20,20 @@ const manrope = Manrope({
   display: "swap",
 });
 
-export const metadata: Metadata = {
-  title: "SAFEYA — Ta liberté n'a pas d'heure.",
-  description:
-    "SAFEYA, marque suisse d'accessoires de sécurité personnelle élégants. Alarmes Essential et Connect, coffrets cadeaux et mouvement solidaire SAFEYA Together.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getDict();
+  return { title: t.meta.title, description: t.meta.description };
+}
 
 export const viewport: Viewport = {
   themeColor: "#151316",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const locale = await getLocale();
   return (
     <html
-      lang="fr-CH"
+      lang={INTL_LOCALE[locale]}
       className={`${cormorant.variable} ${manrope.variable}${FORCE_ANIMATIONS ? "" : " respect-reduced-motion"}`}
     >
       <head>
