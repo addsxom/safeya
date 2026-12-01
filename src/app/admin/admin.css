@@ -684,6 +684,42 @@
   margin: 0;
 }
 
+/* ---------- Campagnes QR ---------- */
+.qr-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 16px;
+}
+
+.qr-card {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 14px;
+  align-items: center;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--a-line);
+}
+
+.qr-img {
+  background: #fff;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.qr-img svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.qr-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
 /* ---------- Bon de livraison (impression) ---------- */
 .slip {
   max-width: 760px;

@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useCatalog } from "@/components/CatalogProvider";
 import { MAX_PER_LINE, type Product } from "./catalog";
+import { track } from "./consent";
 import { prefersReducedMotion } from "./motion";
 
 export type CartLine = { productId: string; finishId: string; qty: number };
@@ -85,6 +86,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
       const limit = maxQty(productId, finishId);
       const current = lines.find((l) => l.productId === productId && l.finishId === finishId)?.qty ?? 0;
       if (limit <= 0 || current + qty > limit) return false;
+      const product = getProduct(productId);
+      track("add_to_cart", { currency: "CHF", value: (product?.priceCHF ?? 0) * qty, items: [{ item_id: `${productId}-${finishId}`, quantity: qty }] });
 
       setLines((prev) => {
         const i = prev.findIndex((l) => l.productId === productId && l.finishId === finishId);
@@ -111,7 +114,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       }
       return true;
     },
-    [lines, maxQty, getFinish],
+    [lines, maxQty, getFinish, getProduct],
   );
 
   const setQty: CartCtx["setQty"] = useCallback(

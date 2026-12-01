@@ -94,6 +94,18 @@ export async function GET(_req: Request, { params }: { params: Promise<{ kind: s
         ];
       }),
     );
+  } else if (kind === "newsletter") {
+    if (!owner) return new NextResponse("Réservé au propriétaire", { status: 403 });
+    // Uniquement les inscriptions confirmées (consentement prouvé par double opt-in)
+    const rows = await db
+      .select()
+      .from(schema.newsletterSubscribers)
+      .where(eq(schema.newsletterSubscribers.status, "confirmed"))
+      .orderBy(desc(schema.newsletterSubscribers.confirmedAt));
+    body = csv(
+      ["E-mail", "Source", "Confirmé le"],
+      rows.map((r) => [r.email, r.source ?? "", r.confirmedAt?.toISOString() ?? ""]),
+    );
   } else {
     return new NextResponse("Export inconnu", { status: 404 });
   }

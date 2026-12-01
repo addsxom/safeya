@@ -10,7 +10,7 @@ const links = [
   { href: "/#gammes", label: "Boutique" },
   { href: "/#collections", label: "Collections" },
   { href: "/#mission", label: "Notre mission" },
-  { href: "/#together", label: "SAFEYA Together" },
+  { href: "/together", label: "SAFEYA Together" },
   { href: "/#faq", label: "Aide" },
 ];
 

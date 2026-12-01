@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useState, type FormEvent } from "react";
 import { formatCHF, futureCollections } from "@/lib/catalog";
 import { useCatalog } from "../CatalogProvider";
+import { browserToken } from "@/lib/attribution";
 import { Device } from "../Device";
 import { Levitate } from "../Levitate";
 import { ProductVisual } from "../ProductVisual";
@@ -278,13 +279,35 @@ export function Faq() {
 }
 
 /* ---------- 14. Newsletter ---------- */
-export function Newsletter() {
-  const [done, setDone] = useState(false);
-  function submit(e: FormEvent<HTMLFormElement>) {
+export function Newsletter({ source = "accueil" }: { source?: "accueil" | "together" } = {}) {
+  const [state, setState] = useState<"idle" | "busy" | "done" | "error">("idle");
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    // Étape ultérieure : enregistrement côté serveur avec double opt-in.
-    setDone(true);
+    const form = new FormData(e.currentTarget);
+    setState("busy");
+    setError(null);
+    try {
+      const res = await fetch("/api/newsletter", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: String(form.get("email") ?? ""),
+          website: String(form.get("website") ?? ""),
+          source,
+          clientToken: browserToken(),
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(data.error ?? "Inscription momentanément indisponible.");
+      setState("done");
+    } catch (err) {
+      setError((err as Error).message);
+      setState("error");
+    }
   }
+
   return (
     <section className="section" id="newsletter" aria-labelledby="news-title">
       <div className="container">
@@ -293,31 +316,42 @@ export function Newsletter() {
             <div>
               <p className="eyebrow">Newsletter</p>
               <h2 id="news-title" className="display" style={{ fontSize: "clamp(34px, 4.5vw, 54px)" }}>
-                Soyez les premiers informés.
+                {source === "together" ? "Rejoindre la communauté." : "Soyez les premiers informés."}
               </h2>
               <p className="lead" style={{ fontSize: 16 }}>
                 Lancement, éditions limitées, actions SAFEYA Together. Pas plus d&apos;un e-mail par mois.
               </p>
             </div>
             <div>
-              <form className="news-form" onSubmit={submit}>
-                <label htmlFor="news-email" className="sr-only">
-                  Adresse e-mail
-                </label>
-                <input id="news-email" type="email" required placeholder="Votre adresse e-mail" autoComplete="email" />
-                <button className="btn btn--gold" type="submit">
-                  S&apos;inscrire
-                  <span className="btn-arrow">
-                    <Arrow />
-                  </span>
-                </button>
-              </form>
-              {done ? (
+              {state === "done" ? (
                 <p className="news-ok" role="status">
-                  Merci ! (Démo locale : l&apos;inscription n&apos;est pas encore enregistrée.)
+                  Merci ! Vérifiez votre boîte mail et cliquez sur le lien pour confirmer votre inscription.
                 </p>
               ) : (
-                <p className="news-note">Désinscription en un clic. Voir notre politique de confidentialité.</p>
+                <form className="news-form" onSubmit={submit}>
+                  <label htmlFor={`news-email-${source}`} className="sr-only">
+                    Adresse e-mail
+                  </label>
+                  <input id={`news-email-${source}`} name="email" type="email" required maxLength={200} placeholder="Votre adresse e-mail" autoComplete="email" />
+                  {/* Champ piège invisible (robots) */}
+                  <input name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="hp" />
+                  <button className="btn btn--gold" type="submit" disabled={state === "busy"}>
+                    S&apos;inscrire
+                    <span className="btn-arrow">
+                      <Arrow />
+                    </span>
+                  </button>
+                </form>
+              )}
+              {error && (
+                <p className="news-note" role="alert" style={{ color: "#e59a9a" }}>
+                  {error}
+                </p>
+              )}
+              {state !== "done" && (
+                <p className="news-note">
+                  Inscription confirmée par e-mail, désinscription en un clic. <Link href="/confidentialite">Politique de confidentialité</Link>.
+                </p>
               )}
             </div>
           </div>

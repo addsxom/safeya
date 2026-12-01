@@ -4,6 +4,7 @@ import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { browserToken, captureAttribution, readAttribution } from "@/lib/attribution";
+import { track } from "@/lib/consent";
 import { formatCHF } from "@/lib/catalog";
 import { useCatalog } from "./CatalogProvider";
 import { useCart } from "@/lib/cart";
@@ -43,16 +44,61 @@ export function CartDrawer() {
   const [paying, setPaying] = useState(false);
   const [payError, setPayError] = useState<string | null>(null);
 
+  const [promo, setPromo] = useState<{ code: string; label: string; discountCents: number } | null>(null);
+  const [promoInput, setPromoInput] = useState("");
+  const [promoError, setPromoError] = useState<string | null>(null);
+  const [promoBusy, setPromoBusy] = useState(false);
+
   useEffect(() => captureAttribution(), []);
+
+  async function applyPromo(code: string, silent = false) {
+    setPromoBusy(true);
+    if (!silent) setPromoError(null);
+    try {
+      const res = await fetch("/api/promo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, lines: cart.lines, clientToken: browserToken() }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { code?: string; label?: string; discountCents?: number; error?: string };
+      if (!res.ok || !data.code) throw new Error(data.error ?? "Ce code n'est pas valable.");
+      setPromo({ code: data.code, label: data.label ?? "", discountCents: data.discountCents ?? 0 });
+      setPromoInput("");
+      setPromoError(null);
+    } catch (e) {
+      setPromo(null);
+      setPromoError((e as Error).message);
+    } finally {
+      setPromoBusy(false);
+    }
+  }
+
+  // Le montant de la remise dépend du panier : il est recalculé quand le panier change
+  const linesKey = JSON.stringify(cart.lines);
+  useEffect(() => {
+    if (promo && cart.lines.length) void applyPromo(promo.code, true);
+    if (!cart.lines.length) setPromo(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linesKey]);
+
+  const discount = promo ? promo.discountCents / 100 : 0;
+  const shippingCost =
+    cart.count === 0 || cart.subtotal - discount >= shipping.freeFromCHF ? 0 : (shipping.options[0]?.priceCHF ?? 0);
 
   async function checkout() {
     setPaying(true);
     setPayError(null);
+    track("begin_checkout", { currency: "CHF", value: cart.subtotal - discount });
     try {
       const res = await fetch("/api/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ lines: cart.lines, attribution: readAttribution(), clientToken: browserToken() }),
+        body: JSON.stringify({
+          lines: cart.lines,
+          attribution: readAttribution(),
+          clientToken: browserToken(),
+          ...(promo ? { promoCode: promo.code } : {}),
+        }),
       });
       const data = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
       if (!res.ok || !data.url) throw new Error(data.error ?? "Le paiement est momentanément indisponible.");
@@ -197,18 +243,64 @@ export function CartDrawer() {
                   </ul>
 
                   <footer className="drawer-foot">
+                    {payments !== "absent" && (
+                      <div className="promo">
+                        {promo ? (
+                          <p className="promo-applied">
+                            Code <strong>{promo.code}</strong> ({promo.label})
+                            <button type="button" className="link-btn" onClick={() => setPromo(null)}>
+                              Retirer
+                            </button>
+                          </p>
+                        ) : (
+                          <form
+                            className="promo-form"
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              void applyPromo(promoInput);
+                            }}
+                          >
+                            <label htmlFor="promo-code" className="sr-only">
+                              Code promo
+                            </label>
+                            <input
+                              id="promo-code"
+                              value={promoInput}
+                              onChange={(e) => setPromoInput(e.target.value)}
+                              placeholder="Code promo"
+                              maxLength={30}
+                              autoComplete="off"
+                            />
+                            <button type="submit" className="btn btn--glass" disabled={!promoInput.trim() || promoBusy}>
+                              Appliquer
+                            </button>
+                          </form>
+                        )}
+                        {promoError && (
+                          <p className="stock stock--out" role="alert">
+                            {promoError}
+                          </p>
+                        )}
+                      </div>
+                    )}
                     <dl className="totals">
                       <div>
                         <dt>Sous-total</dt>
                         <dd>{formatCHF(cart.subtotal)}</dd>
                       </div>
+                      {discount > 0 && (
+                        <div>
+                          <dt>Remise</dt>
+                          <dd>−{formatCHF(discount)}</dd>
+                        </div>
+                      )}
                       <div>
                         <dt>Livraison standard</dt>
-                        <dd>{cart.shippingCost === 0 ? "Offerte" : formatCHF(cart.shippingCost)}</dd>
+                        <dd>{shippingCost === 0 ? "Offerte" : formatCHF(shippingCost)}</dd>
                       </div>
                       <div className="total">
                         <dt>Total</dt>
-                        <dd>{formatCHF(cart.subtotal + cart.shippingCost)}</dd>
+                        <dd>{formatCHF(cart.subtotal - discount + shippingCost)}</dd>
                       </div>
                     </dl>
                     {payments === "absent" ? (

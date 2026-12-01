@@ -17,7 +17,7 @@ export default async function ConfirmedPage({ searchParams }: { searchParams: Pr
   const sessionId = typeof ref === "string" && /^cs_(test|live)_[A-Za-z0-9]{10,200}$/.test(ref) ? ref : null;
 
   // Vérification directe auprès de Stripe, limitée (pas d'appels en boucle en rafraîchissant)
-  if (sessionId && hit(`reconcile:${sessionId}`, 5, 5 * 60_000).ok) {
+  if (sessionId && hit(`reconcile:${sessionId}`, 5, 5 * 60_000).ok && hit("reconcile:global", 300, 5 * 60_000).ok) {
     await reconcileSession(sessionId);
     after(() => flushOutbox().catch(() => {}));
   }
@@ -39,7 +39,7 @@ export default async function ConfirmedPage({ searchParams }: { searchParams: Pr
             </>
           ) : paid ? (
             <>
-              <ClearCart />
+              <ClearCart orderNumber={order.number} valueCHF={order.totalCents / 100} />
               <p className="eyebrow">Merci</p>
               <h1 className="display h2">
                 Commande <span className="gold-text">confirmée.</span>
@@ -57,6 +57,12 @@ export default async function ConfirmedPage({ searchParams }: { searchParams: Pr
                     <span>{formatCHF((i.unitPriceCents * i.quantity) / 100)}</span>
                   </li>
                 ))}
+                {order.discountCents > 0 && (
+                  <li>
+                    <span>Remise{order.promoCode ? ` (${order.promoCode})` : ""}</span>
+                    <span>−{formatCHF(order.discountCents / 100)}</span>
+                  </li>
+                )}
                 <li>
                   <span>Livraison</span>
                   <span>{order.shippingCents === 0 ? "Offerte" : formatCHF(order.shippingCents / 100)}</span>

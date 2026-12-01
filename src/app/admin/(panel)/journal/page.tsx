@@ -29,6 +29,12 @@ const LABELS: Record<string, string> = {
   "order.returned": "Commande retournée",
   "order.cancel": "Commande annulée",
   "order.refund": "Remboursement",
+  "influencer.create": "Influenceur ajouté",
+  "influencer.toggle": "Influenceur activé/désactivé",
+  "promo.create": "Code promo créé",
+  "promo.toggle": "Code promo activé/désactivé",
+  "campaign.create": "Campagne créée",
+  "campaign.toggle": "Campagne activée/désactivée",
 };
 
 export default async function AuditPage() {

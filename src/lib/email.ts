@@ -96,6 +96,39 @@ export function notifyEmail(order: Order, items: Item[]) {
   return { subject, text, html: layout(`Commande ${order.number}`, `<pre style="font-family:Arial;white-space:pre-wrap">${esc(text)}</pre>`) };
 }
 
+/** Relance d'un paiement abandonné : envoyée uniquement aux inscrits confirmés de la newsletter */
+export function recoveryEmail(orderNumber: string, shopUrl: string, unsubscribeUrl: string | null) {
+  const subject = "Votre sélection SAFEYA vous attend";
+  const unsub = unsubscribeUrl ? ` <a href="${esc(unsubscribeUrl)}">Se désinscrire</a>` : "";
+  const html = layout(
+    "Votre sélection vous attend",
+    `<p>Bonjour,</p><p>Vous n'avez pas terminé votre commande. Votre panier est conservé sur l'appareil utilisé.</p>
+<p><a href="${esc(shopUrl)}" style="display:inline-block;background:#151316;color:#f8f3ec;padding:12px 22px;border-radius:999px;text-decoration:none">Retourner sur la boutique</a></p>
+<p style="font-size:12px;color:#8a8486">Vous recevez ce rappel unique car vous êtes inscrit à la newsletter SAFEYA (réf. ${esc(orderNumber)}).${unsub}</p>`,
+  );
+  const text = `Bonjour,
+
+Vous n'avez pas terminé votre commande. Votre panier est conservé sur l'appareil utilisé :
+${shopUrl}
+
+Rappel unique, envoyé car vous êtes inscrit à la newsletter SAFEYA.${unsubscribeUrl ? `
+Désinscription : ${unsubscribeUrl}` : ""}`;
+  return { subject, html, text };
+}
+
+/** Confirmation d'inscription à la newsletter (double opt-in) */
+export function newsletterConfirmEmail(confirmUrl: string, unsubscribeUrl: string) {
+  const subject = "Confirmez votre inscription à la newsletter SAFEYA";
+  const html = layout(
+    "Plus qu'un clic",
+    `<p>Confirmez votre inscription pour recevoir les nouveautés SAFEYA (lancement, éditions limitées, actions SAFEYA Together). Pas plus d'un e-mail par mois.</p>
+<p><a href="${esc(confirmUrl)}" style="display:inline-block;background:#151316;color:#f8f3ec;padding:12px 22px;border-radius:999px;text-decoration:none">Confirmer mon inscription</a></p>
+<p style="font-size:12px;color:#8a8486">Si vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail : vous ne serez pas inscrit. <a href="${esc(unsubscribeUrl)}">Ne plus recevoir d'e-mails</a></p>`,
+  );
+  const text = `Confirmez votre inscription à la newsletter SAFEYA :\n${confirmUrl}\n\nSi vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail.\nDésinscription : ${unsubscribeUrl}`;
+  return { subject, html, text };
+}
+
 /** Alerte interne au propriétaire (anomalie de paiement, contestation…) */
 export function alertEmail(subject: string, message: string) {
   return { subject: `[SAFEYA] ${subject}`, text: message, html: layout(subject, `<p>${esc(message)}</p>`) };

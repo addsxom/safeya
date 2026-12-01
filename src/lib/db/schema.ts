@@ -215,6 +215,10 @@ export const orders = pgTable(
     cancelToken: text("cancel_token").unique(),
     /** Client à l'origine du paiement (IP ou jeton navigateur, empreinte) : limite les réservations */
     clientKey: text("client_key"),
+    /** Code promo utilisé (copie du code + lien), et influenceur crédité */
+    promoCode: text("promo_code"),
+    promoCodeId: integer("promo_code_id"),
+    influencerId: integer("influencer_id"),
     sweepAttempts: integer("sweep_attempts").notNull().default(0),
     nextSweepAt: timestamp("next_sweep_at", { withTimezone: true }),
     note: text("note"),
@@ -309,6 +313,88 @@ export const emailOutbox = pgTable("email_outbox", {
   nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   sentAt: timestamp("sent_at", { withTimezone: true }),
+});
+
+/* =========================================================
+   Marketing
+   ========================================================= */
+
+export const influencers = pgTable("influencers", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  /** Compte sur les réseaux (@pseudo) */
+  handle: text("handle"),
+  network: text("network"),
+  /** Commission en pour cent du montant net des commandes (hors livraison) */
+  commissionPercent: integer("commission_percent").notNull().default(0),
+  active: boolean("active").notNull().default(true),
+  note: text("note"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const promoKind = pgEnum("promo_kind", ["percent", "amount"]);
+
+export const promoCodes = pgTable(
+  "promo_codes",
+  {
+    id: serial("id").primaryKey(),
+    /** Code saisi par le client, en majuscules */
+    code: text("code").notNull().unique(),
+    kind: promoKind("kind").notNull(),
+    /** Pour cent (1-90) ou montant en centimes */
+    value: integer("value").notNull(),
+    minSubtotalCents: integer("min_subtotal_cents").notNull().default(0),
+    /** null = illimité */
+    maxUses: integer("max_uses"),
+    /** Utilisations réservées (paiements en cours) + confirmées */
+    uses: integer("uses").notNull().default(0),
+    startsAt: timestamp("starts_at", { withTimezone: true }),
+    endsAt: timestamp("ends_at", { withTimezone: true }),
+    influencerId: integer("influencer_id").references(() => influencers.id, { onDelete: "set null" }),
+    active: boolean("active").notNull().default(true),
+    note: text("note"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("promo_value_valid", sql`(${t.kind} = 'percent' AND ${t.value} BETWEEN 1 AND 90) OR (${t.kind} = 'amount' AND ${t.value} > 0)`),
+    check("promo_uses_non_negative", sql`${t.uses} >= 0`),
+  ],
+);
+
+export const subscriberStatus = pgEnum("subscriber_status", ["pending", "confirmed", "unsubscribed"]);
+
+/** Newsletter : inscription confirmée par e-mail (double opt-in), désinscription en un clic */
+export const newsletterSubscribers = pgTable("newsletter_subscribers", {
+  id: serial("id").primaryKey(),
+  email: text("email").notNull().unique(),
+  status: subscriberStatus("status").notNull().default("pending"),
+  /** Empreinte du jeton de CONFIRMATION (le jeton brut n'est jamais stocké, valable 7 jours) */
+  tokenHash: text("token_hash").notNull().unique(),
+  /** Jeton de DÉSINSCRIPTION, distinct : empreinte pour la vérification + copie chiffrée pour bâtir les liens des e-mails */
+  unsubTokenHash: text("unsub_token_hash").unique(),
+  unsubTokenEnc: text("unsub_token_enc"),
+  /** Envois de confirmation (plafond par adresse contre le bombardement d'un tiers) */
+  confirmSends: integer("confirm_sends").notNull().default(0),
+  confirmWindowStart: timestamp("confirm_window_start", { withTimezone: true }),
+  source: text("source"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+  unsubscribedAt: timestamp("unsubscribed_at", { withTimezone: true }),
+});
+
+/** Campagnes physiques : QR code → /q/<slug> → boutique avec paramètres utm */
+export const campaigns = pgTable("campaigns", {
+  id: serial("id").primaryKey(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  source: text("source").notNull(),
+  medium: text("medium").notNull().default("qr"),
+  campaign: text("campaign").notNull(),
+  /** Page d'arrivée (chemin interne uniquement) */
+  target: text("target").notNull().default("/"),
+  scans: integer("scans").notNull().default(0),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 /* =========================================================

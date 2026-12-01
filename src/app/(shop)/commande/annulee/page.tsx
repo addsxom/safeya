@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Paiement annulé — SAFEYA", robots
 export default async function CancelledPage({ searchParams }: { searchParams: Promise<{ ref?: string }> }) {
   const { ref } = await searchParams;
   // Jeton secret propre à la commande : libère tout de suite les articles réservés
-  if (typeof ref === "string" && /^[A-Za-z0-9_-]{32}$/.test(ref) && hit(`cancel:${ref}`, 3, 10 * 60_000).ok) {
+  if (typeof ref === "string" && /^[A-Za-z0-9_-]{32}$/.test(ref) && hit(`cancel:${ref}`, 3, 10 * 60_000).ok && hit("cancel:global", 200, 10 * 60_000).ok) {
     await cancelByToken(ref);
   }
   return (

@@ -49,6 +49,18 @@ Parcours d'une commande : panier → paiement Stripe → webhook signé → comm
 e-mails → admin (préparation, expédition avec suivi, remboursement complet ou partiel, retour).
 Le stock est réservé pendant le paiement et rendu automatiquement s'il n'aboutit pas.
 
+## Marketing et conformité
+
+- **Codes promo / influenceurs** : admin > Codes promo. Remise calculée par le serveur, appliquée via un coupon
+  Stripe à usage unique ; performances et commissions par influenceur.
+- **Campagnes QR** : admin > Campagnes QR. Adresse courte `/q/…`, QR code téléchargeable, scans et ventes comptés.
+- **Newsletter** : double inscription (confirmation par e-mail), désinscription en un clic, export des inscrits.
+- **Relance de paiement abandonné** : un seul rappel, uniquement aux inscrits confirmés de la newsletter.
+- **Cookies** : bandeau de consentement ; Google Analytics, Meta Pixel et TikTok Pixel ne se chargent qu'après accord.
+  Renseigner `NEXT_PUBLIC_GA_ID`, `NEXT_PUBLIC_META_PIXEL_ID`, `NEXT_PUBLIC_TIKTOK_PIXEL_ID` pour les activer.
+- **Pages légales** (`/cgv`, `/confidentialite`, `/mentions-legales`, `/cookies`, `/livraison-retours`) : modèles à
+  compléter (repères « À compléter ») et à faire valider par un juriste avant l'ouverture des ventes.
+
 ## Scripts
 
 | Commande | Rôle |

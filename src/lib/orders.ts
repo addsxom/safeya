@@ -4,7 +4,9 @@ import { randomBytes, randomUUID } from "node:crypto";
 import type Stripe from "stripe";
 import { z } from "zod";
 import { db, schema } from "./db";
-import { confirmationEmail, enqueueEmail, notifyEmail, refundEmail, shippedEmail, alertEmail } from "./email";
+import { alertEmail, confirmationEmail, enqueueEmail, notifyEmail, recoveryEmail, refundEmail, shippedEmail } from "./email";
+import { unsubscribeUrlFor } from "./newsletter";
+import { checkPromo, releasePromoUse, reservePromoUse } from "./promo";
 import { loadShipping } from "./catalog-server";
 import { MAX_PER_LINE } from "./catalog";
 import { getStripe, stripeMode } from "./stripe";
@@ -66,6 +68,7 @@ export async function createCheckout(input: {
   attribution?: z.infer<typeof AttributionSchema>;
   origin: string;
   clientKey: string;
+  promoCode?: string | null;
 }) {
   // Fusion des lignes identiques, puis tri : ordre de verrouillage stable (pas d'interblocage)
   const merged = new Map<string, { productId: string; finishId: string; qty: number }>();
@@ -131,12 +134,27 @@ export async function createCheckout(input: {
       });
     }
 
+    // Code promo : vérifié et réservé dans la même transaction (jamais au-delà de sa limite d'utilisation)
+    let discount = 0;
+    let promo: (typeof schema.promoCodes.$inferSelect) | null = null;
+    if (input.promoCode) {
+      const check = await checkPromo(tx, input.promoCode, subtotal);
+      if (!check.ok) throw new CheckoutError(check.error);
+      if (!(await reservePromoUse(tx, check.promo.id))) throw new CheckoutError("Ce code n'est plus disponible.");
+      promo = check.promo;
+      discount = check.discountCents;
+    }
+
     const [created] = await tx
       .insert(schema.orders)
       .values({
         number: `TMP-${checkoutKey}`,
         subtotalCents: subtotal,
-        totalCents: subtotal,
+        discountCents: discount,
+        totalCents: subtotal - discount,
+        promoCode: promo?.code ?? null,
+        promoCodeId: promo?.id ?? null,
+        influencerId: promo?.influencerId ?? null,
         reservedUntil: new Date(Date.now() + (CHECKOUT_MINUTES + 5) * 60_000),
         nextSweepAt: new Date(Date.now() + (CHECKOUT_MINUTES + 5) * 60_000),
         attribution: input.attribution ?? null,
@@ -163,7 +181,8 @@ export async function createCheckout(input: {
   });
 
   // Frais de livraison calculés avant le paiement (offerts au-delà du seuil)
-  const free = order.subtotalCents >= Math.round(shipping.freeFromCHF * 100);
+  // Seuil de livraison offerte calculé APRÈS remise
+  const free = order.subtotalCents - order.discountCents >= Math.round(shipping.freeFromCHF * 100);
   const shippingOptions: Stripe.Checkout.SessionCreateParams.ShippingOption[] = shipping.options.map((o, i) => ({
     shipping_rate_data: {
       type: "fixed_amount",
@@ -174,7 +193,16 @@ export async function createCheckout(input: {
   }));
 
   try {
-    const session = await getStripe().checkout.sessions.create(
+    const stripe = getStripe();
+    // Remise : coupon Stripe à usage unique, du montant exact calculé par le serveur
+    const coupon =
+      order.discountCents > 0
+        ? await stripe.coupons.create(
+            { amount_off: order.discountCents, currency: "chf", duration: "once", max_redemptions: 1, name: `Code ${order.promoCode}` },
+            { idempotencyKey: `safeya-coupon-${checkoutKey}` },
+          )
+        : null;
+    const session = await stripe.checkout.sessions.create(
       {
         mode: "payment",
         currency: "chf",
@@ -187,7 +215,11 @@ export async function createCheckout(input: {
             product_data: { name: `${i.productName} — ${i.finishName}`, metadata: { sku: i.sku } },
           },
         })),
+        ...(coupon ? { discounts: [{ coupon: coupon.id }] } : {}),
         shipping_address_collection: { allowed_countries: ["CH"] },
+        custom_text: {
+          submit: { message: `En payant, vous acceptez nos conditions générales de vente : ${input.origin}/cgv` },
+        },
         shipping_options: shippingOptions,
         phone_number_collection: { enabled: true },
         billing_address_collection: "auto",
@@ -243,6 +275,7 @@ export async function cancelAndRelease(tx: Tx, orderId: number, why: string) {
     .returning();
   if (!o) return false;
   await releaseStock(tx, orderId, "release", `Commande ${o.number} : ${why}`);
+  if (o.promoCodeId) await releasePromoUse(tx, o.promoCodeId);
   await logEvent(tx, orderId, "cancelled", why);
   return true;
 }
@@ -323,7 +356,8 @@ async function confirmPayment(tx: Tx, orderId: number, session: Stripe.Checkout.
     }
     return;
   }
-  if (session.currency !== "chf" || (session.amount_total ?? 0) < current.subtotalCents - (session.total_details?.amount_discount ?? 0)) {
+  // Montant attendu = sous-total moins la remise calculée PAR LE SERVEUR (jamais celle déclarée ailleurs)
+  if (session.currency !== "chf" || (session.amount_total ?? 0) < current.totalCents) {
     await logEvent(tx, orderId, "anomaly", `Montant ou devise inattendus (${session.amount_total} ${session.currency})`);
     await alertOwner(tx, orderId, `Anomalie de paiement sur ${current.number}`, "Le montant payé ne correspond pas à la commande. Vérifiez dans Stripe avant d'expédier.");
     return;
@@ -387,7 +421,17 @@ export async function handleStripeEvent(event: Stripe.Event) {
         if (!order || order.stripeSessionId !== session.id) return;
 
         if (event.type === "checkout.session.expired") {
-          await cancelAndRelease(tx, orderId, "Paiement non finalisé (session expirée)");
+          const cancelled = await cancelAndRelease(tx, orderId, "Paiement non finalisé (session expirée)");
+          // Relance : uniquement si l'adresse est inscrite ET confirmée à la newsletter (consentement prouvé)
+          const email = session.customer_details?.email?.toLowerCase();
+          if (cancelled && email) {
+            const sub = await tx.query.newsletterSubscribers.findFirst({ where: eq(schema.newsletterSubscribers.email, email) });
+            const site = process.env.SITE_URL?.replace(/\/+$/, "");
+            if (sub?.status === "confirmed" && site) {
+              await enqueueEmail(tx, { to: email, ...recoveryEmail(order.number, `${site}/`, unsubscribeUrlFor(sub, site)), kind: "recovery", orderId });
+              await logEvent(tx, orderId, "recovery", "E-mail de relance envoyé (inscrit à la newsletter)");
+            }
+          }
         } else if (event.type === "checkout.session.async_payment_failed") {
           await cancelAndRelease(tx, orderId, "Paiement refusé");
         } else if (isPaid(session)) {

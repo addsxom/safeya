@@ -4,7 +4,8 @@ import { hit } from "@/lib/admin/rate-limit";
 import { clientInfo } from "@/lib/admin/session";
 import { flushOutbox } from "@/lib/email";
 import { AttributionSchema, CartSchema, CheckoutError, createCheckout, sweepStaleOrders } from "@/lib/orders";
-import { assertProductionConfig, clientKeyOf, safeErr } from "@/lib/request";
+import { normalizeCode } from "@/lib/promo";
+import { assertProductionConfig, clientKeyOf, safeErr, siteUrl } from "@/lib/request";
 import { StripeNotConfigured } from "@/lib/stripe";
 
 export const dynamic = "force-dynamic";
@@ -14,13 +15,12 @@ const BodySchema = z.object({
   attribution: AttributionSchema,
   /** Jeton aléatoire du navigateur (limite des paiements simultanés quand l'IP est inconnue) */
   clientToken: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/).optional(),
+  promoCode: z.string().max(40).optional(),
 });
 
 /** Adresse publique du site : SITE_URL obligatoire en production (jamais déduite de l'en-tête Host) */
 function siteOrigin(req: NextRequest) {
-  const configured = process.env.SITE_URL?.replace(/\/+$/, "");
-  if (configured) return configured;
-  return req.nextUrl.origin;
+  return siteUrl(req.nextUrl.origin);
 }
 
 export async function POST(req: NextRequest) {
@@ -55,7 +55,15 @@ export async function POST(req: NextRequest) {
   });
 
   try {
-    const { url } = await createCheckout({ lines: parsed.data.lines, attribution: parsed.data.attribution, origin: siteOrigin(req), clientKey });
+    const promoCode = parsed.data.promoCode ? normalizeCode(parsed.data.promoCode) : null;
+    if (parsed.data.promoCode && !promoCode) return NextResponse.json({ error: "Ce code n'est pas valable." }, { status: 409 });
+    const { url } = await createCheckout({
+      lines: parsed.data.lines,
+      attribution: parsed.data.attribution,
+      origin: siteOrigin(req),
+      clientKey,
+      promoCode,
+    });
     return NextResponse.json({ url });
   } catch (e) {
     if (e instanceof CheckoutError) return NextResponse.json({ error: e.message }, { status: 409 });

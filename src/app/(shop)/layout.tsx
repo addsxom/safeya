@@ -1,13 +1,17 @@
 import type { ReactNode } from "react";
+import { ConsentBanner } from "@/components/ConsentBanner";
 import { Nav } from "@/components/Nav";
 import { Providers } from "@/components/Providers";
 import { Footer } from "@/components/sections/Static";
+import { Trackers } from "@/components/Trackers";
 import { loadCatalog } from "@/lib/catalog-server";
 import { stripeMode } from "@/lib/stripe";
+import { trackerIds } from "@/lib/trackers-config";
 
 /** Boutique : le catalogue est lu dans la base puis transmis au navigateur. */
 export default async function ShopLayout({ children }: { children: ReactNode }) {
   const catalog = { ...(await loadCatalog()), payments: stripeMode() };
+  const ids = trackerIds();
   return (
     <Providers catalog={catalog}>
       <div className="proto-bar" role="note">
@@ -18,6 +22,8 @@ export default async function ShopLayout({ children }: { children: ReactNode }) 
       <Nav />
       {children}
       <Footer />
+      <ConsentBanner hasTrackers={!!(ids.ga || ids.meta || ids.tiktok)} />
+      <Trackers ids={ids} />
     </Providers>
   );
 }

@@ -22,6 +22,15 @@ export function safeErr(e: unknown) {
   return [err?.name, err?.type, err?.code ?? err?.cause?.code].filter(Boolean).join(" ") || "erreur";
 }
 
+/**
+ * Adresse publique du site. En production : SITE_URL uniquement (jamais l'en-tête Host,
+ * que le visiteur contrôle). En local : l'adresse de la requête.
+ */
+export function siteUrl(reqOrigin: string) {
+  assertProductionConfig();
+  return process.env.SITE_URL?.replace(/\/+$/, "") || reqOrigin;
+}
+
 /** Réglages obligatoires en production */
 export function assertProductionConfig() {
   if (process.env.NODE_ENV !== "production") return;

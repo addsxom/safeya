@@ -93,7 +93,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
               {order.discountCents > 0 && (
                 <tr>
                   <td colSpan={2} className="muted">
-                    Remise
+                    Remise{order.promoCode ? ` (${order.promoCode})` : ""}
                   </td>
                   <td>−{chf(order.discountCents)}</td>
                 </tr>

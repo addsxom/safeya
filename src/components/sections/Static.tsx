@@ -20,6 +20,7 @@ import {
   Wave,
 } from "../icons";
 import { GiftBox } from "./Interactive";
+import { CookieSettingsLink } from "../CookieSettingsLink";
 
 /** Couleur préférée si le produit la propose, sinon sa première couleur */
 function pickFinish(p: Product, preferred: string) {
@@ -356,7 +357,7 @@ export function Together() {
                   veulent rendre la rue plus sûre pour tout le monde.
                 </p>
                 <div className="hero-cta">
-                  <a href="#newsletter" className="btn btn--gold">
+                  <a href="/together" className="btn btn--gold">
                     Rejoindre la communauté
                     <span className="btn-arrow">
                       <Arrow />
@@ -418,7 +419,17 @@ export function Reviews() {
 }
 
 /* ---------- 15. Pied de page ---------- */
+/** Liens vers les réseaux (adresses https configurées dans les variables d'environnement) */
+function socialLinks() {
+  const list = [
+    { label: "Instagram", href: process.env.NEXT_PUBLIC_INSTAGRAM_URL },
+    { label: "TikTok", href: process.env.NEXT_PUBLIC_TIKTOK_URL },
+  ];
+  return list.filter((s): s is { label: string; href: string } => !!s.href && /^https:\/\/[^\s"'<>]+$/.test(s.href));
+}
+
 export function Footer() {
+  const socials = socialLinks();
   return (
     <footer className="footer">
       <div className="container">
@@ -429,6 +440,17 @@ export function Footer() {
               SAFEYA
             </a>
             <p className="footer-slogan">Ta liberté n&apos;a pas d&apos;heure.</p>
+            {socials.length > 0 && (
+              <ul className="socials">
+                {socials.map((s) => (
+                  <li key={s.label}>
+                    <a href={s.href} target="_blank" rel="noopener noreferrer">
+                      {s.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
           <div>
             <h4>Boutique</h4>
@@ -443,7 +465,7 @@ export function Footer() {
             <h4>SAFEYA</h4>
             <ul>
               <li><a href="/#mission">Notre mission</a></li>
-              <li><a href="/#together">SAFEYA Together</a></li>
+              <li><a href="/together">SAFEYA Together</a></li>
               <li><a href="/#qualite">Tests de qualité</a></li>
             </ul>
           </div>
@@ -451,7 +473,7 @@ export function Footer() {
             <h4>Aide</h4>
             <ul>
               <li><a href="/#faq">Questions fréquentes</a></li>
-              <li><a href="/#faq">Livraison & retours</a></li>
+              <li><a href="/livraison-retours">Livraison & retours</a></li>
               <li><a href="/#faq">Garantie</a></li>
               <li><a href="/#newsletter">Contact</a></li>
             </ul>
@@ -459,10 +481,11 @@ export function Footer() {
           <div>
             <h4>Légal</h4>
             <ul>
-              <li><a href="#">Conditions générales de vente</a></li>
-              <li><a href="#">Politique de confidentialité</a></li>
-              <li><a href="#">Mentions légales</a></li>
-              <li><a href="#">Gestion des cookies</a></li>
+              <li><a href="/cgv">Conditions générales de vente</a></li>
+              <li><a href="/confidentialite">Politique de confidentialité</a></li>
+              <li><a href="/mentions-legales">Mentions légales</a></li>
+              <li><a href="/cookies">Cookies</a></li>
+              <li><CookieSettingsLink /></li>
             </ul>
           </div>
         </div>
